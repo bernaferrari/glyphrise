@@ -100,6 +100,7 @@ export function useTimelineController({
   }
   const [snapEnabled, setSnapEnabled] = useState(true)
   const shapePicker = useShapePickerCatalog({
+    open: Boolean(openShapePicker),
     shapeOptions,
     onShapeIconChange,
     onShapeWipePairChange,

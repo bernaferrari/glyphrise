@@ -442,15 +442,6 @@ class SLAV {
       if (x && y) break
     }
     if (!x || !y) {
-      if ((globalThis as any).__SKEL_DEBUG) {
-        console.log(
-          "split drop at",
-          event.point.x.toFixed(3),
-          event.point.y.toFixed(3),
-          "d",
-          event.distance.toFixed(4)
-        )
-      }
       // Do not strand the vertex: exclude this opposite edge and requeue its
       // next-best event, otherwise its loop never collapses and the skeleton
       // comes out corrupted.
@@ -909,7 +900,6 @@ const buildRoofFacesFromContours = (contours: V[][]): RoofVertex[][] | null => {
     return null
   }
   if (!subtrees.length) {
-    if ((globalThis as any).__SKEL_DEBUG) console.log("skel null #6")
     return null
   }
 
@@ -927,10 +917,7 @@ const buildRoofFacesFromContours = (contours: V[][]): RoofVertex[][] | null => {
   }
   for (const subtree of subtrees) {
     if (!Number.isFinite(subtree.height) || subtree.height < -EPSILON) {
-      {
-        if ((globalThis as any).__SKEL_DEBUG) console.log("skel null #7")
-        return null
-      }
+      return null
     }
     const key = keyOf(subtree.source)
     if (!nodes.has(key)) {
@@ -968,7 +955,6 @@ const buildRoofFacesFromContours = (contours: V[][]): RoofVertex[][] | null => {
     for (const sink of subtree.sinks) {
       const sinkKey = keyOf(sink)
       if (!nodes.has(sinkKey)) {
-        if ((globalThis as any).__SKEL_DEBUG) console.log("skel null #8")
         return null
       }
       addEdge(sourceKey, sinkKey)
@@ -995,7 +981,6 @@ const buildRoofFacesFromContours = (contours: V[][]): RoofVertex[][] | null => {
   const nextNeighbor = (currentKey: string, fromKey: string): string | null => {
     const entries = sortedNeighbors.get(currentKey)
     if (!entries || entries.length === 0) {
-      if ((globalThis as any).__SKEL_DEBUG) console.log("skel null #9")
       return null
     }
     const current = nodes.get(currentKey)!
@@ -1014,7 +999,6 @@ const buildRoofFacesFromContours = (contours: V[][]): RoofVertex[][] | null => {
     for (let step = 0; step < 512; step += 1) {
       const next = nextNeighbor(current, prev)
       if (!next) {
-        if ((globalThis as any).__SKEL_DEBUG) console.log("skel null #10")
         return null
       }
       if (current === startKey && next === secondKey) {
@@ -1025,10 +1009,7 @@ const buildRoofFacesFromContours = (contours: V[][]): RoofVertex[][] | null => {
       prev = current
       current = next
     }
-    {
-      if ((globalThis as any).__SKEL_DEBUG) console.log("skel null #11")
-      return null
-    }
+    return null
   }
 
   const minFaceArea = (quantum * 10) ** 2
@@ -1040,18 +1021,6 @@ const buildRoofFacesFromContours = (contours: V[][]): RoofVertex[][] | null => {
       if (fromKey === toKey) continue
       const cycle = walkFace(fromKey, toKey)
       if (!cycle) {
-        if ((globalThis as any).__SKEL_DEBUG) {
-          const a = nodes.get(fromKey)!
-          const b = nodes.get(toKey)!
-          console.log(
-            "skel null #12 walk fail edge",
-            a.x.toFixed(3),
-            a.y.toFixed(3),
-            "->",
-            b.x.toFixed(3),
-            b.y.toFixed(3)
-          )
-        }
         return null
       }
       const face = cycle.map((key) => nodes.get(key)!)
@@ -1065,7 +1034,6 @@ const buildRoofFacesFromContours = (contours: V[][]): RoofVertex[][] | null => {
     }
   }
   if (!faces.length) {
-    if ((globalThis as any).__SKEL_DEBUG) console.log("skel null #13")
     return null
   }
 
@@ -1142,36 +1110,15 @@ const roofNodesStayInsideFill = (
     return boundaryDistance <= margin
   }
 
-  const debug = (globalThis as any).__SKEL_DEBUG
-  let valid = true
-  const reject = (kind: string, point: V, h: number) => {
-    valid = false
-    if (debug)
-      console.log(
-        "skel validate reject",
-        kind,
-        point.x.toFixed(3),
-        point.y.toFixed(3),
-        "h",
-        h.toFixed(3)
-      )
-    return debug
-  }
   for (const face of faces) {
     let centroidX = 0
     let centroidY = 0
     for (let index = 0; index < face.length; index += 1) {
       const vertex = face[index]
-      if (vertex.h > maxArrival && !reject("arrival", vertex, vertex.h))
-        return false
+      if (vertex.h > maxArrival) return false
       centroidX += vertex.x
       centroidY += vertex.y
-      if (
-        vertex.h > margin &&
-        !insideOrNearBoundary(vertex) &&
-        !reject("node", vertex, vertex.h)
-      )
-        return false
+      if (vertex.h > margin && !insideOrNearBoundary(vertex)) return false
       // A face can bridge a hole even when all its nodes are valid, so probe
       // the interior too via edge midpoints (and the centroid below).
       const next = face[(index + 1) % face.length]
@@ -1180,18 +1127,13 @@ const roofNodesStayInsideFill = (
           x: (vertex.x + next.x) / 2,
           y: (vertex.y + next.y) / 2,
         }
-        if (
-          !insideOrNearBoundary(midpoint) &&
-          !reject("midpoint", midpoint, Math.max(vertex.h, next.h))
-        )
-          return false
+        if (!insideOrNearBoundary(midpoint)) return false
       }
     }
     const centroid = { x: centroidX / face.length, y: centroidY / face.length }
-    if (!insideOrNearBoundary(centroid) && !reject("centroid", centroid, 0))
-      return false
+    if (!insideOrNearBoundary(centroid)) return false
   }
-  return valid
+  return true
 }
 
 /**
@@ -1310,8 +1252,6 @@ export const computeSkeletonRoof = (
 
     const faces = buildRoofFacesFromContours([outer, ...holes])
     if (!faces) {
-      if ((globalThis as any).__SKEL_DEBUG)
-        console.log("skel attempt failed (build)", tolerance)
       continue
     }
     // The wavefront can mis-order degenerate simultaneous events and emit
@@ -1320,8 +1260,6 @@ export const computeSkeletonRoof = (
     // below the inradius, so treat any outlier as a failed attempt and retry
     // with stronger decimation.
     if (!roofNodesStayInsideFill(faces, outer, holes)) {
-      if ((globalThis as any).__SKEL_DEBUG)
-        console.log("skel attempt failed (validate)", tolerance)
       continue
     }
 

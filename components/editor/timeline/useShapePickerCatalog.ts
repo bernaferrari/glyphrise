@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
-  getMaterialSymbolNames,
+  fetchMaterialSymbolNames,
   normalizeMaterialSymbolName,
   type MaterialSymbolFontSettings,
   type MaterialSymbolStyle,
@@ -38,11 +38,13 @@ const writeStoredSymbolList = (key: string, symbols: string[]) => {
 }
 
 export function useShapePickerCatalog({
+  open = false,
   shapeOptions,
   onShapeIconChange,
   onShapeWipePairChange,
   onOpenShapePicker,
 }: {
+  open?: boolean
   shapeOptions: ShapeOption[]
   onShapeIconChange: (id: string, option: ShapeOption) => void
   onShapeWipePairChange: (
@@ -67,7 +69,18 @@ export function useShapePickerCatalog({
   const [recentMaterialSymbolNames, setRecentMaterialSymbolNames] = useState<
     string[]
   >([])
-  const materialSymbolNames = getMaterialSymbolNames()
+  const [materialSymbolNames, setMaterialSymbolNames] = useState<string[]>([])
+
+  useEffect(() => {
+    if (!open || materialSymbolNames.length > 0) return
+    let cancelled = false
+    void fetchMaterialSymbolNames().then((names) => {
+      if (!cancelled) setMaterialSymbolNames(names)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [open, materialSymbolNames.length])
 
   useEffect(() => {
     setRecentMaterialSymbolNames(
@@ -147,6 +160,7 @@ export function useShapePickerCatalog({
   }
 
   return {
+    materialSymbolCount: materialSymbolNames.length,
     shapeSearchQuery,
     setShapeSearchQuery,
     normalizedShapeQuery,

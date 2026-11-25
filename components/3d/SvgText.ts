@@ -49,3 +49,11 @@ export const appendGlyphriseSlash = (svgContent: string) => {
   // a skewed trapezoid made one end look open.
   return `<svg viewBox="0 0 24 24">${extractSvgInner(normalized)}<path data-glyphrise-slash="true" d="M1.29 2.71 2.71 1.29 22.71 21.29 21.29 22.71z"/></svg>`
 }
+
+/**
+ * Removes `id` attributes before injecting SVG markup into inline UI previews
+ * so imported artwork cannot create duplicate DOM IDs or collide with editor
+ * element IDs.
+ */
+export const stripSvgPreviewIds = (svgContent: string) =>
+  svgContent.replace(/\s+id\s*=\s*(?:"[^"]*"|'[^']*')/gi, "")

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest"
 import {
   fetchMaterialSymbolIcon,
-  getMaterialSymbolNames,
+  fetchMaterialSymbolNames,
   PRESET_ICONS,
 } from "./IconLibrary"
 import { STARTERS, slashedIcon } from "./StarterProjectModel"
@@ -28,8 +28,8 @@ it("imports a font alias through the equivalent canonical SVG", async () => {
   expect(icon.svgContent).toContain("<path")
 })
 
-it("uses catalog symbol identities for every preset and starter", () => {
-  const catalog = new Set(getMaterialSymbolNames())
+it("uses catalog symbol identities for every preset and starter", async () => {
+  const catalog = new Set(await fetchMaterialSymbolNames())
   for (const icon of [
     ...PRESET_ICONS,
     ...STARTERS.map((starter) => starter.icon),

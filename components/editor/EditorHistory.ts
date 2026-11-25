@@ -1,12 +1,51 @@
 import type { EditorSnapshot } from "./EditorModel"
 
-export const editorSnapshotKey = (snapshot: EditorSnapshot) =>
-  JSON.stringify(snapshot)
+/**
+ * Structural equality with reference short-circuiting. Because immutable edits
+ * keep unchanged subtrees (such as large SVG strings and untouched tracks) by
+ * reference, comparing snapshots during drags avoids serializing the document.
+ */
+const areValuesEqual = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) return true
+  if (
+    typeof a !== "object" ||
+    typeof b !== "object" ||
+    a === null ||
+    b === null
+  ) {
+    return false
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false
+    }
+    for (let index = 0; index < a.length; index += 1) {
+      if (!areValuesEqual(a[index], b[index])) return false
+    }
+    return true
+  }
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  const leftKeys = Object.keys(left)
+  const rightKeys = Object.keys(right)
+  if (leftKeys.length !== rightKeys.length) return false
+  for (let index = 0; index < leftKeys.length; index += 1) {
+    const key = leftKeys[index]
+    if (!Object.prototype.hasOwnProperty.call(right, key)) return false
+    if (!areValuesEqual(left[key], right[key])) return false
+  }
+  return true
+}
+
+export const areEditorSnapshotsEqual = (
+  a: EditorSnapshot | null | undefined,
+  b: EditorSnapshot | null | undefined
+) => areValuesEqual(a, b)
 
 export type EditorHistoryState = {
   undoStack: EditorSnapshot[]
   redoStack: EditorSnapshot[]
-  lastSnapshotKey: string
+  lastSnapshot: EditorSnapshot | null
   gestureActive: boolean
   gestureSnapshot: EditorSnapshot | null
   pendingCommit: EditorSnapshot | null
@@ -17,7 +56,7 @@ export const createEditorHistoryState = (
 ): EditorHistoryState => ({
   undoStack: initial ? [initial] : [],
   redoStack: [],
-  lastSnapshotKey: initial ? editorSnapshotKey(initial) : "",
+  lastSnapshot: initial ?? null,
   gestureActive: false,
   gestureSnapshot: null,
   pendingCommit: null,
@@ -28,12 +67,11 @@ const pushSnapshot = (
   snapshot: EditorSnapshot,
   maxSize: number
 ) => {
-  const key = editorSnapshotKey(snapshot)
-  if (state.lastSnapshotKey === key) return false
+  if (areEditorSnapshotsEqual(state.lastSnapshot, snapshot)) return false
 
   state.undoStack = [...state.undoStack, snapshot].slice(-maxSize)
   state.redoStack = []
-  state.lastSnapshotKey = key
+  state.lastSnapshot = snapshot
   return true
 }
 
@@ -120,7 +158,7 @@ export const undoEditorHistory = (
   state.undoStack = state.undoStack.slice(0, -1)
   state.redoStack = [...state.redoStack, current].slice(-maxSize)
   const previous = state.undoStack[state.undoStack.length - 1] ?? null
-  if (previous) state.lastSnapshotKey = editorSnapshotKey(previous)
+  if (previous) state.lastSnapshot = previous
   return previous
 }
 
@@ -135,7 +173,7 @@ export const redoEditorHistory = (
   const next = state.redoStack[state.redoStack.length - 1]
   state.redoStack = state.redoStack.slice(0, -1)
   state.undoStack = [...state.undoStack, next].slice(-maxSize)
-  state.lastSnapshotKey = editorSnapshotKey(next)
+  state.lastSnapshot = next
   return next
 }
 
@@ -145,7 +183,7 @@ export const resetEditorHistoryState = (
 ) => {
   state.undoStack = [snapshot]
   state.redoStack = []
-  state.lastSnapshotKey = editorSnapshotKey(snapshot)
+  state.lastSnapshot = snapshot
   state.gestureActive = false
   state.gestureSnapshot = null
   state.pendingCommit = null

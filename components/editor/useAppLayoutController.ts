@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useMemo } from "react"
+import { useCallback, useMemo, useRef } from "react"
 import { useLatestRef, useStableHandlers } from "@/lib/use-latest-ref"
 import type { SvgCanvasProps } from "../3d/SvgTypes"
 import { createAnimationPreset } from "./AnimationPresetModel"
@@ -15,7 +15,7 @@ import { scalarTimelineTracks } from "./PropertyRegistry"
 import { ALL_LAYERS_ID } from "./SvgLayerModel"
 import { clampTimelineDuration } from "./TimelineDurationModel"
 import { TIMELINE_FRAME_RATE } from "./timeline/TimelineGeometry"
-import type { CanvasSource } from "./ViewportStage"
+import type { CanvasSource, CanvasStudioProps } from "./ViewportStage"
 import { useCreationJourney } from "./useCreationJourney"
 import { useEditorBaseState } from "./useEditorBaseState"
 import { useEditorDocumentLifecycle } from "./useEditorDocumentLifecycle"
@@ -132,10 +132,15 @@ export function useAppLayoutController(): AppLayoutViewProps {
   })
 
   // Videos and frame sheets render the document as it was when they start.
+  const canvasPropsRef = useRef<CanvasStudioProps | null>(null)
   const frameEvaluatorRef = useLatestRef(() => {
     canvas3DRef.current?.commitRotationEdit()
+    const studioProps = canvasPropsRef.current
+    if (!studioProps) {
+      throw new Error("The 3D preview is not ready to export yet.")
+    }
     const evaluate = createDocumentFrameEvaluator(structuredClone(store.get()))
-    const studio = { ...canvasProps }
+    const studio = { ...studioProps }
     return (time: number): SvgCanvasProps => ({
       ...studio,
       ...evaluate(time),
@@ -269,6 +274,7 @@ export function useAppLayoutController(): AppLayoutViewProps {
       onGoToEnd: timeline.goToEnd,
       onExitZenMode: () => viewport.setZenMode(false),
     })
+  canvasPropsRef.current = canvasProps
   const canvasSource = useMemo<CanvasSource>(
     () => ({
       document,

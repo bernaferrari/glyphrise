@@ -2,6 +2,7 @@
 
 import type { ShapeStop } from "../TimelineModel"
 import { cn } from "@/lib/utils"
+import { stripSvgPreviewIds } from "../../3d/SvgText"
 import { PICKER_GRID_CLASS, PickerTile } from "./PickerTile"
 import type { ShapeOption } from "./TimelineTypes"
 
@@ -44,7 +45,9 @@ export function ShapePresetGrid({
             <span
               aria-hidden="true"
               className="size-5.5 [&_svg]:size-full [&_svg]:fill-current"
-              dangerouslySetInnerHTML={{ __html: option.svgContent }}
+              dangerouslySetInnerHTML={{
+                __html: stripSvgPreviewIds(option.svgContent),
+              }}
             />
           </PickerTile>
         )

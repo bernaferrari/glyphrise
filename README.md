@@ -69,11 +69,11 @@ Enable **Auto-key** to start keyframing a property that has no animation yet.
 
 ## Exports
 
-| Format         | What you get                                                                                                                              |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| **PNG**        | The current frame, with a transparent or solid background and dimensions up to 4096 px per side.                                          |
-| **WebM / MP4** | The animated timeline at 24, 30, or 60 fps. Format and transparency support depend on your browser and codec.                             |
-| **GLB**        | A binary glTF file with geometry, textures, PBR materials, and supported transform/depth animation. Wipes and custom shaders are omitted. |
+| Format         | What you get                                                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **PNG**        | The current frame, with a transparent or solid background and dimensions up to 4096 px per side.                                            |
+| **WebM / MP4** | The animated timeline at 24, 30, or 60 fps on a solid background. Available container formats depend on your browser and WebCodecs support. |
+| **GLB**        | A binary glTF file with geometry, textures, PBR materials, and supported transform/depth animation. Wipes and custom shaders are omitted.   |
 
 **Code exports** provide a React Three Fiber component or an Android Filament
 viewer starter. The React component includes timing, transforms, wipes, colors,

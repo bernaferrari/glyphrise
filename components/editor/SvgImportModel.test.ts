@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { stripSvgPreviewIds } from "../3d/SvgText"
 import { DEFAULT_WIPE_PAIR } from "./DefaultShapeIcons"
 import { validateAndSanitizeSvg } from "./SvgImportModel"
 
@@ -70,5 +71,26 @@ describe("SvgImportModel", () => {
       /1,000 elements/i
     )
     expect(() => validateAndSanitizeSvg(tooLarge)).toThrow(/1 MB/i)
+  })
+
+  it("unwraps harmless Figma rect clipPath defs while still rejecting complex clipPaths", () => {
+    const figmaExport = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><g clip-path="url(#clip0_1_2)"><path d="M2 2h20v20H2z" fill="#000"/></g><defs><clipPath id="clip0_1_2"><rect width="24" height="24" fill="white"/></clipPath></defs></svg>`
+    const normalized = validateAndSanitizeSvg(figmaExport)
+    expect(normalized).not.toContain("clipPath")
+    expect(normalized).not.toContain("clip-path")
+    expect(normalized).toContain('<path d="M2 2h20v20H2z" fill="#000"/>')
+
+    const nonTrivialClip = `<svg viewBox="0 0 24 24"><g clip-path="url(#c)"><path d="M0 0h24v24H0z"/></g><defs><clipPath id="c"><circle cx="12" cy="12" r="8"/></clipPath></defs></svg>`
+    expect(() => validateAndSanitizeSvg(nonTrivialClip)).toThrow(
+      /not supported/i
+    )
+  })
+
+  it("strips DOM id attributes from inline SVG preview markup", () => {
+    const svg = `<svg id="glyphrise-properties-pane" viewBox="0 0 24 24"><path id='inspector-style' d="M0 0h10v10H0z"/></svg>`
+    const preview = stripSvgPreviewIds(svg)
+    expect(preview).not.toContain("glyphrise-properties-pane")
+    expect(preview).not.toContain("inspector-style")
+    expect(preview).toContain('d="M0 0h10v10H0z"')
   })
 })

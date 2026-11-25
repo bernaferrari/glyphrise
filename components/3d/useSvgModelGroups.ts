@@ -6,15 +6,23 @@ import {
   type SetStateAction,
 } from "react"
 import * as THREE from "three"
-import { buildSvgIconGroup } from "./SvgModelBuilder"
+import {
+  buildSvgIconGroup,
+  collectMedialRoofContoursForSvg,
+} from "./SvgModelBuilder"
 import { updateGroupFillColors } from "./SvgMaterialState"
 import { disposeObjectTree } from "./SvgSceneUtils"
 import type { SvgCanvasProps } from "./SvgTypes"
 import { planSvgGroupDepthUpdate } from "./SvgModelDepth"
 import { svgExtrudeBaseSettings } from "./SvgExtrudeSettings"
+import {
+  hasCachedSkeletonRoof,
+  precomputeSkeletonRoofs,
+} from "./StraightSkeletonClient"
 
 export const useSvgModelGroups = ({
   props,
+  sceneGeneration = 0,
   pivotGroupRef,
   iconAGroupRef,
   iconBGroupRef,
@@ -28,6 +36,7 @@ export const useSvgModelGroups = ({
   colorBStopsKey,
 }: {
   props: SvgCanvasProps
+  sceneGeneration?: number
   pivotGroupRef: MutableRefObject<THREE.Group | null>
   iconAGroupRef: MutableRefObject<THREE.Group | null>
   iconBGroupRef: MutableRefObject<THREE.Group | null>
@@ -60,13 +69,14 @@ export const useSvgModelGroups = ({
 
     // Retain the unchanged icon, but commit both candidates together only after
     // a successful build so a malformed SVG preserves the last valid preview.
+    const baseExtrude = svgExtrudeBaseSettings(props)
     const sharedInputs = [
       pivot,
       props.bevelEnabled,
       props.bevelThickness,
       props.bevelSize,
       props.bevelSegments,
-      svgExtrudeBaseSettings(props).curveSegments,
+      baseExtrude.curveSegments,
       props.layerSpacing,
       props.materialPreset,
       props.enableGradient,
@@ -98,67 +108,104 @@ export const useSvgModelGroups = ({
     if (depthChanged && !updateDepthA) rebuildA = true
     if (depthChanged && !updateDepthB) rebuildB = true
 
-    let groupA: THREE.Group | null = previousA
-    let groupB: THREE.Group | null = previousB
-    try {
-      if (rebuildA)
-        groupA = buildSvgIconGroup({
-          svgContent: props.iconAContent,
-          isIconA: true,
-          props,
-          clipPlaneA: clipPlaneARef.current,
-          clipPlaneB: clipPlaneBRef.current,
-        })
-      if (rebuildB)
-        groupB = buildSvgIconGroup({
-          svgContent: props.iconBContent,
-          isIconA: false,
-          props,
-          clipPlaneA: clipPlaneARef.current,
-          clipPlaneB: clipPlaneBRef.current,
-        })
-      if (
-        !groupA ||
-        !groupB ||
-        (groupA.children.length === 0 && groupB.children.length === 0)
-      ) {
-        throw new Error("The SVG has no filled shapes that can become 3D.")
+    const commitBuild = () => {
+      let groupA: THREE.Group | null = previousA
+      let groupB: THREE.Group | null = previousB
+      try {
+        if (rebuildA)
+          groupA = buildSvgIconGroup({
+            svgContent: props.iconAContent,
+            isIconA: true,
+            props,
+            clipPlaneA: clipPlaneARef.current,
+            clipPlaneB: clipPlaneBRef.current,
+          })
+        if (rebuildB)
+          groupB = buildSvgIconGroup({
+            svgContent: props.iconBContent,
+            isIconA: false,
+            props,
+            clipPlaneA: clipPlaneARef.current,
+            clipPlaneB: clipPlaneBRef.current,
+          })
+        if (
+          !groupA ||
+          !groupB ||
+          (groupA.children.length === 0 && groupB.children.length === 0)
+        ) {
+          throw new Error("The SVG has no filled shapes that can become 3D.")
+        }
+      } catch (error) {
+        if (rebuildA && groupA && groupA !== previousA)
+          disposeObjectTree(groupA)
+        if (rebuildB && groupB && groupB !== previousB)
+          disposeObjectTree(groupB)
+        setModelReady(hadModel)
+        setModelError(
+          error instanceof Error
+            ? error.message
+            : "Glyphrise could not build this SVG as a 3D icon."
+        )
+        return
       }
-    } catch (error) {
-      if (rebuildA && groupA && groupA !== previousA) disposeObjectTree(groupA)
-      if (rebuildB && groupB && groupB !== previousB) disposeObjectTree(groupB)
-      setModelReady(hadModel)
-      setModelError(
-        error instanceof Error
-          ? error.message
-          : "Glyphrise could not build this SVG as a 3D icon."
-      )
-      return
+
+      updateDepthA?.()
+      updateDepthB?.()
+      if (rebuildA && previousA) {
+        pivot.remove(previousA)
+        disposeObjectTree(previousA)
+      }
+      if (rebuildB && previousB) {
+        pivot.remove(previousB)
+        disposeObjectTree(previousB)
+      }
+
+      if (rebuildA) pivot.add(groupA)
+      if (rebuildB) pivot.add(groupB)
+      iconAGroupRef.current = groupA
+      iconBGroupRef.current = groupB
+      builtInputsRef.current = {
+        a: inputsA,
+        b: inputsB,
+        groupA,
+        groupB,
+        depth: props.extrusionDepth,
+      }
+      setModelReady(groupA.children.length > 0 || groupB.children.length > 0)
     }
 
-    updateDepthA?.()
-    updateDepthB?.()
-    if (rebuildA && previousA) {
-      pivot.remove(previousA)
-      disposeObjectTree(previousA)
-    }
-    if (rebuildB && previousB) {
-      pivot.remove(previousB)
-      disposeObjectTree(previousB)
+    const wantsMedialRoof =
+      baseExtrude.crownEnabled &&
+      baseExtrude.crownMode === "medial" &&
+      (rebuildA || rebuildB)
+    if (wantsMedialRoof && typeof Worker !== "undefined") {
+      const contours = [
+        ...(rebuildA
+          ? collectMedialRoofContoursForSvg({
+              svgContent: props.iconAContent,
+              isIconA: true,
+              props,
+            })
+          : []),
+        ...(rebuildB
+          ? collectMedialRoofContoursForSvg({
+              svgContent: props.iconBContent,
+              isIconA: false,
+              props,
+            })
+          : []),
+      ].filter((contour) => !hasCachedSkeletonRoof(contour))
+
+      if (contours.length > 0) {
+        const controller = new AbortController()
+        void precomputeSkeletonRoofs(contours, controller.signal).then(() => {
+          if (!controller.signal.aborted) commitBuild()
+        })
+        return () => controller.abort()
+      }
     }
 
-    if (rebuildA) pivot.add(groupA)
-    if (rebuildB) pivot.add(groupB)
-    iconAGroupRef.current = groupA
-    iconBGroupRef.current = groupB
-    builtInputsRef.current = {
-      a: inputsA,
-      b: inputsB,
-      groupA,
-      groupB,
-      depth: props.extrusionDepth,
-    }
-    setModelReady(groupA.children.length > 0 || groupB.children.length > 0)
+    commitBuild()
   }, [
     props.iconAContent,
     props.iconBContent,
@@ -178,6 +225,7 @@ export const useSvgModelGroups = ({
     iconBGroupRef,
     clipPlaneARef,
     clipPlaneBRef,
+    sceneGeneration,
     setModelReady,
     setModelError,
   ])

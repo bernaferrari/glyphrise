@@ -26,7 +26,6 @@ export const useVideoExport = ({
 }) => {
   const activeRef = useRef<AbortController | null>(null)
   const mountedRef = useRef(true)
-  const pendingRef = useRef<(() => void) | null>(null)
   const [videoExportProgress, setVideoExportProgress] = useState(0)
   const [isVideoExporting, setIsVideoExporting] = useState(false)
   const cancelVideoExport = useCallback(() => activeRef.current?.abort(), [])
@@ -56,7 +55,6 @@ export const useVideoExport = ({
       settings.height = renderOptions.height
       const controller = new AbortController()
       activeRef.current = controller
-      pendingRef.current = () => {}
       const playback = { currentTime: getCurrentTime(), isPlaying, loop }
       let prepared = false
       flushSync(() => {
@@ -89,7 +87,6 @@ export const useVideoExport = ({
       } finally {
         if (prepared) canvas.restorePreviewRender()
         activeRef.current = null
-        pendingRef.current = null
         if (mountedRef.current) {
           setIsVideoExporting(false)
           setLoop(playback.loop)
@@ -119,11 +116,9 @@ export const useVideoExport = ({
   }, [])
 
   return {
-    isVideoExportPendingRef: pendingRef,
     isVideoExporting,
     videoExportProgress,
     exportTimelineVideo,
     cancelVideoExport,
-    stopVideoExportRecording: cancelVideoExport,
   }
 }

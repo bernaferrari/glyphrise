@@ -1,9 +1,8 @@
 import type { MaterialSymbolPreviewStyle } from "../IconLibrary"
 import { Search } from "lucide-react"
-import {
-  getMaterialSymbolNames,
-  type MaterialSymbolFontSettings,
-  type MaterialSymbolStyle,
+import type {
+  MaterialSymbolFontSettings,
+  MaterialSymbolStyle,
 } from "../IconLibrary"
 import type { ShapeStop } from "../TimelineModel"
 import {
@@ -14,6 +13,7 @@ import { SymbolOptionsPopover } from "./SymbolOptionsPopover"
 
 export function SymbolSearchRow({
   searchScope = "symbols",
+  symbolCount = 0,
   stop,
   materialSymbolClass,
   symbolStyle,
@@ -31,6 +31,7 @@ export function SymbolSearchRow({
   onImportMaterialSymbol,
 }: {
   searchScope?: "symbols" | "presets" | "wipe"
+  symbolCount?: number
   stop: ShapeStop
   materialSymbolClass: string
   symbolStyle: MaterialSymbolPreviewStyle
@@ -84,7 +85,9 @@ export function SymbolSearchRow({
             ? "Search presets"
             : searchScope === "wipe"
               ? "Search wipe pairs"
-              : `Search ${getMaterialSymbolNames().length.toLocaleString()} symbols`
+              : symbolCount > 0
+                ? `Search ${symbolCount.toLocaleString()} symbols`
+                : "Search Material Symbols"
         }
         className="h-10 w-full min-w-0 rounded-lg bg-muted/70 pr-12 pl-9 text-base text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring/40 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
       />

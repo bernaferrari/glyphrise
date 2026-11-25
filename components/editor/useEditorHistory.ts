@@ -15,7 +15,7 @@ import {
 import { useLatestRef } from "@/lib/use-latest-ref"
 import type { EditorSnapshot } from "./EditorModel"
 import {
-  editorSnapshotKey,
+  areEditorSnapshotsEqual,
   beginEditorHistoryGesture,
   cancelEditorHistoryGesture,
   commitEditorHistoryGesture,
@@ -60,18 +60,15 @@ export const useEditorHistory = ({
   }, [])
 
   const syncAvailability = useCallback(() => {
+    const state = historyStateRef.current
+    const gestureChanged =
+      state.gestureActive &&
+      !areEditorSnapshotsEqual(snapshotRef.current, state.lastSnapshot)
     const next = {
       canUndo:
-        historyStateRef.current.undoStack.length > 1 ||
-        (historyStateRef.current.gestureActive &&
-          historyStateRef.current.undoStack.length > 0 &&
-          editorSnapshotKey(snapshotRef.current) !==
-            historyStateRef.current.lastSnapshotKey),
-      canRedo:
-        historyStateRef.current.redoStack.length > 0 &&
-        (!historyStateRef.current.gestureActive ||
-          editorSnapshotKey(snapshotRef.current) ===
-            historyStateRef.current.lastSnapshotKey),
+        state.undoStack.length > 1 ||
+        (gestureChanged && state.undoStack.length > 0),
+      canRedo: state.redoStack.length > 0 && !gestureChanged,
     }
     setAvailability((current) =>
       current.canUndo === next.canUndo && current.canRedo === next.canRedo

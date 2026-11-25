@@ -29,6 +29,7 @@ import {
 } from "./EditorProjectActivation"
 import { useEditorHistory } from "./useEditorHistory"
 import { createBlankEditorSnapshot } from "./EditorProjectModel"
+import { hydrateProjectStorage } from "./ProjectStorage"
 import {
   createStarterEditorSnapshot,
   createImportedEditorSnapshot,
@@ -449,9 +450,22 @@ export function useEditorProjects({
     input.type = "file"
     input.accept = "application/json,.json"
     input.className = "hidden"
+    const cleanupInput = () => {
+      input.removeEventListener("cancel", cleanupInput)
+      window.removeEventListener("focus", handleWindowFocus)
+      input.remove()
+    }
+    const handleWindowFocus = () => {
+      // Fallback for browsers that do not fire the input `cancel` event.
+      window.setTimeout(() => {
+        if (!input.files?.length) cleanupInput()
+      }, 300)
+    }
+    input.addEventListener("cancel", cleanupInput, { once: true })
+    window.addEventListener("focus", handleWindowFocus, { once: true })
     input.onchange = () => {
       const file = input.files?.[0]
-      input.remove()
+      cleanupInput()
       if (!file) return
       if (file.size > MAX_PROJECT_FILE_BYTES) {
         setProjectStatus("error")
@@ -485,49 +499,42 @@ export function useEditorProjects({
     input.click()
   }
 
-  const finalizeProjectBaseline = () => {
-    window.requestAnimationFrame(() => {
-      const finalSnapshot = snapshotRef.current
-      history.resetHistory(finalSnapshot)
-      const persistedProject = writePersistedEditorDocument(
-        finalSnapshot,
-        projectRef.current
-      )
-      markSnapshotPersisted(finalSnapshot, persistedProject)
-      setProject(persistedProject)
-      setRecentProjects(listPersistedEditorProjects())
-    })
-  }
-
   const canRecord = snapshot.shapes.length > 0
 
   useEffect(() => {
     if (typeof window === "undefined") return
-    const restored = readRestoredEditorDocument()
-    const persistedDocument = restored.document
-    if (!restored.cleanupComplete)
-      setProjectActionError(
-        createProjectActionError(
-          "delete",
-          "Your file was restored safely. Deletion cleanup is incomplete; reopen Files to retry."
+    let cancelled = false
+    void hydrateProjectStorage().then(() => {
+      if (cancelled) return
+      const restored = readRestoredEditorDocument()
+      const persistedDocument = restored.document
+      if (!restored.cleanupComplete)
+        setProjectActionError(
+          createProjectActionError(
+            "delete",
+            "Your file was restored safely. Deletion cleanup is incomplete; reopen Files to retry."
+          )
         )
+      if (persistedDocument) {
+        skipNextPersistRef.current = true
+        restoreSnapshot(persistedDocument.snapshot)
+        history.resetHistory(persistedDocument.snapshot, true)
+        snapshotRef.current = persistedDocument.snapshot
+        projectRef.current = persistedDocument.project
+        setProject(persistedDocument.project)
+      }
+      setRecentProjects(listPersistedEditorProjects())
+      persistenceReadyRef.current = true
+      setProjectStatus("saved")
+      setProjectStatusMessage(
+        persistedDocument
+          ? "Last local edit restored."
+          : "Changes autosave locally on this device."
       )
-    if (persistedDocument) {
-      skipNextPersistRef.current = true
-      restoreSnapshot(persistedDocument.snapshot)
-      history.resetHistory(persistedDocument.snapshot, true)
-      snapshotRef.current = persistedDocument.snapshot
-      projectRef.current = persistedDocument.project
-      setProject(persistedDocument.project)
+    })
+    return () => {
+      cancelled = true
     }
-    setRecentProjects(listPersistedEditorProjects())
-    persistenceReadyRef.current = true
-    setProjectStatus("saved")
-    setProjectStatusMessage(
-      persistedDocument
-        ? "Last local edit restored."
-        : "Changes autosave locally on this device."
-    )
     // Restore should run once during editor boot. State setters are stable here,
     // and repeated restores would overwrite the user's current document.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -582,7 +589,6 @@ export function useEditorProjects({
     snapshot,
     newProject: openProjects,
     createNewProject,
-    finalizeProjectBaseline,
     newProjectDialogOpen,
     setNewProjectDialogOpen,
     projectActionError,

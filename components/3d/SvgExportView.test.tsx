@@ -64,7 +64,7 @@ it("keeps the canvas angle and zoom for still and successive video export frames
       setClearColor: vi.fn(),
     } as unknown as THREE.WebGLRenderer
     useSvgCanvasImperativeHandle({
-      ...refs,
+      scene: refs,
       ref: canvas,
       props: {} as SvgCanvasProps,
       exportCaptureRef,
@@ -73,15 +73,9 @@ it("keeps the canvas angle and zoom for still and successive video export frames
       viewNudgeFrameRef,
       setExportFrameProps: vi.fn(),
       finishViewRotation: vi.fn(),
-      canvasRecorder: {
-        startRecording: vi.fn(),
-        stopRecording: vi.fn(),
-        cancelRecording: vi.fn(),
-        requestFrame: vi.fn(),
-      },
     })
     useSvgRenderLoop({
-      ...refs,
+      scene: refs,
       exportCaptureRef,
       liveRenderPropsRef,
       resetTransformRef,

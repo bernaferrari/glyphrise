@@ -51,6 +51,7 @@ export function TimelineShapePicker({
       visibleShapeOptions={shapePicker.visibleShapeOptions}
       recentMaterialSymbols={shapePicker.recentMaterialSymbols}
       filteredMaterialSymbols={shapePicker.filteredMaterialSymbols}
+      materialSymbolCount={shapePicker.materialSymbolCount}
       filteredWipePairs={shapePicker.filteredWipePairs}
       normalizedShapeQuery={shapePicker.normalizedShapeQuery}
       shapeSearchQuery={shapePicker.shapeSearchQuery}

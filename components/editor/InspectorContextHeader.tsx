@@ -10,6 +10,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
 import { cn } from "@/lib/utils"
+import { stripSvgPreviewIds } from "../3d/SvgText"
 import { LayerSwitcher } from "./LayerSwitcher"
 import type { SidebarTransformProps } from "./InspectorSidebar"
 
@@ -46,7 +47,9 @@ export function InspectorContextHeader({
             )}
             style={{ "--element-color": shape.color } as React.CSSProperties}
             aria-hidden="true"
-            dangerouslySetInnerHTML={{ __html: shape.svgContent }}
+            dangerouslySetInnerHTML={{
+              __html: stripSvgPreviewIds(shape.svgContent),
+            }}
           />
           <span className="min-w-0">
             <span

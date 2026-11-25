@@ -512,7 +512,7 @@ function buildGeometries(shapeStop: ShapeStop): BuiltGeometry[] {
   const loader = new SVGLoader();
   const parsed = loader.parse(normalizeSvgToIconViewBox(shapeStop.svgContent));
   return parsed.paths.flatMap((path, pathIndex) => {
-    const shapes = path.toShapes(true);
+    const shapes = SVGLoader.createShapes(path);
     return shapes.flatMap((shape, shapeIndex) => {
       const override = shapeStop.pathOverrides?.find(
         (candidate) => candidate.id === \`\${pathIndex}:\${shapeIndex}\`

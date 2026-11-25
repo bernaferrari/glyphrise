@@ -7,6 +7,7 @@ import {
   type SvgCanvasProps,
   type SvgCanvasRef,
 } from "../3d/SvgCanvas"
+import { CanvasErrorBoundary } from "../3d/CanvasErrorBoundary"
 import { SvgCanvasLoading } from "../3d/SvgCanvasOverlays"
 import type { EditorSnapshot, Vec3 } from "./EditorModel"
 import {
@@ -155,12 +156,14 @@ export const ViewportStage = React.forwardRef<SvgCanvasRef, ViewportStageProps>(
           }`}
         >
           {canvasReady ? (
-            <DocumentCanvas
-              ref={ref}
-              studio={canvasProps}
-              source={canvasSource}
-              showOrientationGizmo={presentation !== "motion-preview"}
-            />
+            <CanvasErrorBoundary>
+              <DocumentCanvas
+                ref={ref}
+                studio={canvasProps}
+                source={canvasSource}
+                showOrientationGizmo={presentation !== "motion-preview"}
+              />
+            </CanvasErrorBoundary>
           ) : (
             <div className="relative h-full w-full bg-preview-background">
               <SvgCanvasLoading />

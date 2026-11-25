@@ -1,6 +1,7 @@
 "use client"
 
 import { Replace, Trash2, Upload, X } from "lucide-react"
+import { stripSvgPreviewIds } from "../../3d/SvgText"
 import { Popover, PopoverContent, PopoverTitle } from "@/components/ui/popover"
 import { NumberField } from "../NumberField"
 import type { ShapeStop } from "../TimelineModel"
@@ -61,7 +62,9 @@ export function TimelineClipPanel({
                 aria-hidden="true"
                 className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-(--element-color) [&_svg]:size-4 [&_svg]:fill-current [&_svg]:stroke-current"
                 style={{ "--element-color": stop.color } as React.CSSProperties}
-                dangerouslySetInnerHTML={{ __html: stop.svgContent }}
+                dangerouslySetInnerHTML={{
+                  __html: stripSvgPreviewIds(stop.svgContent),
+                }}
               />
               <div className="min-w-0 flex-1">
                 <PopoverTitle truncate={true}>{label}</PopoverTitle>

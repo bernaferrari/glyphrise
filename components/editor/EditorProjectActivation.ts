@@ -16,6 +16,7 @@ import {
   writePersistedEditorDocument,
 } from "./EditorDocumentModel"
 import { createBlankEditorSnapshot } from "./EditorProjectModel"
+import { getDefaultProjectStore } from "./ProjectStorage"
 import type { MotionRecipe } from "./MotionRecipes"
 import { createEditorSnapshotFromRecipe } from "./RecipeModel"
 
@@ -49,7 +50,7 @@ export type ProjectActionError = {
   message: string
 }
 
-const defaultStore = (): EditorProjectStore => window.localStorage
+const defaultStore = (): EditorProjectStore => getDefaultProjectStore()
 
 const persistOutgoingDocument = (
   outgoing: ProjectActivationRequest["outgoing"],

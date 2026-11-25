@@ -6,6 +6,7 @@ import {
 } from "./EditorModel"
 import { validateAndSanitizeSvg } from "./SvgImportModel"
 import { isMaterialPresetId } from "../3d/MaterialPresets"
+import { getDefaultProjectStore } from "./ProjectStorage"
 import { isEasingType } from "./TimelineModel"
 
 /** Unreleased format: bump and break rather than migrate until people rely on it. */
@@ -337,7 +338,7 @@ export type EditorProjectStore = Pick<
   "getItem" | "setItem" | "removeItem"
 >
 
-const defaultProjectStore = (): EditorProjectStore => window.localStorage
+const defaultProjectStore = (): EditorProjectStore => getDefaultProjectStore()
 
 export const editorProjectStorageKey = (projectId: string) =>
   `${EDITOR_PROJECT_KEY_PREFIX}${projectId}`

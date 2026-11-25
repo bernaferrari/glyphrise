@@ -110,6 +110,44 @@ const parseAttributes = (source: string) => {
   return attributes
 }
 
+// Unwrap harmless Figma/design-tool `<defs><clipPath id="..."><rect .../></clipPath></defs>`
+// frame wrappers that only clip to a plain rectangle and add `clip-path="url(#id)"`.
+const stripTrivialClipDefs = (source: string) => {
+  const removedClipIds = new Set<string>()
+  const withoutClipDefs = source.replace(
+    /<defs\b[^>]*>([\s\S]*?)<\/defs\s*>/gi,
+    (fullMatch, inner: string) => {
+      const clips = [
+        ...inner.matchAll(
+          /<clipPath\b([^>]*)>\s*<rect\b[^>]*(?:\/>\s*|>\s*<\/rect\s*>\s*)<\/clipPath\s*>/gi
+        ),
+      ]
+      if (clips.length === 0) return fullMatch
+      const remainder = inner
+        .replace(
+          /<clipPath\b[^>]*>\s*<rect\b[^>]*(?:\/>\s*|>\s*<\/rect\s*>\s*)<\/clipPath\s*>/gi,
+          ""
+        )
+        .trim()
+      if (remainder.length > 0) return fullMatch
+      for (const clip of clips) {
+        const idMatch = clip[1].match(/\bid\s*=\s*(?:"([^"]+)"|'([^']+)')/i)
+        const id = idMatch?.[1] ?? idMatch?.[2]
+        if (id) removedClipIds.add(id)
+      }
+      return ""
+    }
+  )
+  if (removedClipIds.size === 0) return withoutClipDefs
+  return withoutClipDefs.replace(
+    /\s+clip-path\s*=\s*(?:"url\(#([^)"]+)\)"|'url\(#([^)']+)\)')/gi,
+    (fullMatch, doubleId?: string, singleId?: string) => {
+      const id = doubleId ?? singleId ?? ""
+      return removedClipIds.has(id) ? "" : fullMatch
+    }
+  )
+}
+
 // Normalize non-rendering export markup before checking the supported drawing
 // subset. References and active content remain forbidden after normalization.
 const normalizeStaticSvg = (source: string) => {
@@ -119,11 +157,13 @@ const normalizeStaticSvg = (source: string) => {
       "SVG document types and entity declarations are not supported."
     )
   }
-  const clean = withoutComments
-    .replace(/^\s*<\?xml\s+[^?]*\?>/i, "")
-    .replace(/<(metadata|title|desc)\b[^>]*>[^]*?<\/\1\s*>/gi, "")
-    .replace(/<(metadata|title|desc|sodipodi:namedview)\b[^>]*\/\s*>/gi, "")
-    .replace(/<defs\s*(?:\/\s*>|>\s*<\/defs\s*>)/gi, "")
+  const clean = stripTrivialClipDefs(
+    withoutComments
+      .replace(/^\s*<\?xml\s+[^?]*\?>/i, "")
+      .replace(/<(metadata|title|desc)\b[^>]*>[^]*?<\/\1\s*>/gi, "")
+      .replace(/<(metadata|title|desc|sodipodi:namedview)\b[^>]*\/\s*>/gi, "")
+      .replace(/<defs\s*(?:\/\s*>|>\s*<\/defs\s*>)/gi, "")
+  )
   return clean
     .replace(
       /<\s*([A-Za-z][\w:-]*)([^>]*)>/g,
@@ -192,9 +232,13 @@ const normalizeStaticSvg = (source: string) => {
     .trim()
 }
 
+const MAX_VALIDATED_SVG_CACHE = 128
+const validatedSvgCache = new Set<string>()
+
 export const validateAndSanitizeSvg = (source: string) => {
   let svg = source.trim()
   if (!svg) throw new SvgImportError("Choose an SVG file that is not empty.")
+  if (validatedSvgCache.has(svg)) return svg
   if (svgByteLength(svg) > MAX_SVG_BYTES) {
     throw new SvgImportError("This SVG is larger than the 1 MB import limit.")
   }
@@ -322,6 +366,11 @@ export const validateAndSanitizeSvg = (source: string) => {
     )
   }
 
+  if (validatedSvgCache.size >= MAX_VALIDATED_SVG_CACHE) {
+    const oldest = validatedSvgCache.values().next().value
+    if (oldest !== undefined) validatedSvgCache.delete(oldest)
+  }
+  validatedSvgCache.add(svg)
   return svg
 }
 

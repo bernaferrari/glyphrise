@@ -1,7 +1,5 @@
 import type { CSSProperties } from "react"
 import { appendGlyphriseSlash, normalizeSvgToIconViewBox } from "../3d/SvgText"
-import materialSymbolNames from "./MaterialSymbolNames.generated.json"
-import materialSymbolAliases from "./MaterialSymbolAliases.generated.json"
 import presetIcons from "./PresetIcons.generated.json"
 import { validateAndSanitizeSvg } from "./SvgImportModel"
 
@@ -71,16 +69,34 @@ const materialSymbolUrl = (name: string, style: MaterialSymbolStyle) => {
   return `https://raw.githubusercontent.com/google/material-design-icons/master/symbols/web/${name}/${folder}/${name}_24px.svg`
 }
 
+let materialSymbolNamesPromise: Promise<string[]> | null = null
+let materialSymbolAliasesPromise: Promise<Record<string, string[]>> | null =
+  null
+
+const loadMaterialSymbolAliases = () => {
+  if (!materialSymbolAliasesPromise) {
+    materialSymbolAliasesPromise =
+      import("./MaterialSymbolAliases.generated.json").then(
+        (module) => module.default as Record<string, string[]>
+      )
+  }
+  return materialSymbolAliasesPromise
+}
+
 const fetchMaterialSymbolSvg = async (
   name: string,
   style: MaterialSymbolStyle
 ) => {
-  const aliases = materialSymbolAliases as Record<string, string[]>
-  // Font ligatures can share a glyph, while only its canonical name has an SVG.
-  for (const candidate of [name, ...(aliases[name] ?? [])]) {
-    const response = await fetch(materialSymbolUrl(candidate, style))
-    if (response.ok) return response.text()
-    if (response.status !== 404) break
+  const response = await fetch(materialSymbolUrl(name, style))
+  if (response.ok) return response.text()
+  if (response.status === 404) {
+    const aliases = await loadMaterialSymbolAliases()
+    // Font ligatures can share a glyph, while only its canonical name has an SVG.
+    for (const candidate of aliases[name] ?? []) {
+      const aliasResponse = await fetch(materialSymbolUrl(candidate, style))
+      if (aliasResponse.ok) return aliasResponse.text()
+      if (aliasResponse.status !== 404) break
+    }
   }
   throw new Error(`Material Symbol "${name}" was not found.`)
 }
@@ -133,12 +149,14 @@ export async function fetchMaterialSymbolIcon(
   return icon
 }
 
-export function getMaterialSymbolNames(): string[] {
-  return materialSymbolNames
-}
-
-export async function fetchMaterialSymbolNames(): Promise<string[]> {
-  return getMaterialSymbolNames()
+export function fetchMaterialSymbolNames(): Promise<string[]> {
+  if (!materialSymbolNamesPromise) {
+    materialSymbolNamesPromise =
+      import("./MaterialSymbolNames.generated.json").then(
+        (module) => module.default as string[]
+      )
+  }
+  return materialSymbolNamesPromise
 }
 
 /** Generated from Google's Material Symbols using the same normalization as imports. */

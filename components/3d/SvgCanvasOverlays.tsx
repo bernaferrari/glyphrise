@@ -33,7 +33,10 @@ export function SvgCanvasOverlays({
           <span className="font-semibold text-destructive">
             3D preview unavailable.
           </span>{" "}
-          {modelError} Choose another SVG or simplify its paths.
+          {modelError}
+          {/webgl|graphics context/i.test(modelError)
+            ? ""
+            : " Choose another SVG or simplify its paths."}
         </div>
       ) : null}
       <div

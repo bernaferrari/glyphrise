@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { getMaterialSymbolNames } from "../IconLibrary"
+import { fetchMaterialSymbolNames } from "../IconLibrary"
 import { MATERIAL_WIPE_PAIRS } from "../MaterialWipePairs"
 import {
   visibleMaterialSymbols,
@@ -7,8 +7,8 @@ import {
 } from "./MaterialSymbolCatalog"
 
 describe("symbol discovery", () => {
-  it("includes the full Google catalog and symbols beyond the common shortlist", () => {
-    const catalog = getMaterialSymbolNames()
+  it("includes the full Google catalog and symbols beyond the common shortlist", async () => {
+    const catalog = await fetchMaterialSymbolNames()
     expect(catalog.length).toBeGreaterThan(3000)
     expect(visibleMaterialSymbols(catalog, "calendar month")[0]).toBe(
       "calendar_month"
@@ -58,8 +58,8 @@ describe("symbol discovery", () => {
     ])
   })
 
-  it("offers every authored wipe pair, including ones that used to be hidden", () => {
-    const names = new Set(getMaterialSymbolNames())
+  it("offers every authored wipe pair, including ones that used to be hidden", async () => {
+    const names = new Set(await fetchMaterialSymbolNames())
     const shown = visibleWipePairs("")
     expect(shown).toEqual(MATERIAL_WIPE_PAIRS)
     expect(shown.length).toBe(167)

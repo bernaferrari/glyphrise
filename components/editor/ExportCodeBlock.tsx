@@ -2,6 +2,7 @@
 
 import { useTheme } from "next-themes"
 import { useEffect, useState } from "react"
+import type { HighlighterCore } from "shiki/core"
 
 type ExportCodeBlockProps = {
   code: string
@@ -14,6 +15,36 @@ const sanitizeHighlightedHtml = (value: string) =>
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
     .replace(/\son\w+\s*=\s*(?:"[^"]*"|'[^']*')/gi, "")
 
+let highlighterPromise: Promise<HighlighterCore> | null = null
+
+const getCodeHighlighter = () => {
+  if (!highlighterPromise) {
+    highlighterPromise = Promise.all([
+      import("shiki/core"),
+      import("shiki/engine/javascript"),
+      import("shiki/langs/tsx.mjs"),
+      import("shiki/langs/kotlin.mjs"),
+      import("shiki/themes/github-light.mjs"),
+      import("shiki/themes/github-dark.mjs"),
+    ]).then(
+      ([
+        { createHighlighterCore },
+        { createJavaScriptRegexEngine },
+        tsx,
+        kotlin,
+        githubLight,
+        githubDark,
+      ]) =>
+        createHighlighterCore({
+          langs: [tsx.default, kotlin.default],
+          themes: [githubLight.default, githubDark.default],
+          engine: createJavaScriptRegexEngine(),
+        })
+    )
+  }
+  return highlighterPromise
+}
+
 export function ExportCodeBlock({
   code,
   lang,
@@ -25,10 +56,10 @@ export function ExportCodeBlock({
   useEffect(() => {
     let cancelled = false
     setHtml(null)
-    void import("shiki")
-      .then(({ codeToHtml }) =>
-        codeToHtml(code, {
-          lang,
+    void getCodeHighlighter()
+      .then((highlighter) =>
+        highlighter.codeToHtml(code, {
+          lang: lang === "kotlin" ? "kotlin" : "tsx",
           theme: resolvedTheme === "light" ? "github-light" : "github-dark",
         })
       )

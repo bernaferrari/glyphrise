@@ -4,7 +4,6 @@ import {
   ForwardedRef,
   MutableRefObject,
   useRef,
-  RefObject,
   useImperativeHandle,
 } from "react"
 import { flushSync } from "react-dom"
@@ -16,20 +15,10 @@ import type { SvgResetTransform } from "./SvgViewReset"
 import type { SvgCanvasLiveRenderProps } from "./useSvgCanvasLiveRefs"
 import type { SvgCanvasProps, SvgCanvasRef } from "./SvgTypes"
 import type { ExportRenderOptions } from "./SvgTypes"
-import type { CanvasRecorderOptions } from "./useCanvasRecorder"
-import type { ExportRenderSnapshot } from "./useSvgCanvasSceneRefs"
-
-type CanvasRecorder = {
-  startRecording: (
-    canvas: HTMLCanvasElement | null,
-    options?: CanvasRecorderOptions
-  ) => void
-  requestFrame: () => void
-  stopRecording: (callback: (blob: Blob) => void) => void
-  cancelRecording: () => void
-}
+import type { SvgSceneRefs } from "./useSvgCanvasSceneRefs"
 
 type SvgCanvasImperativeHandleOptions = {
+  scene: SvgSceneRefs
   exportCaptureRef: MutableRefObject<{
     onFrame: () => void
     onCancel: () => void
@@ -37,71 +26,36 @@ type SvgCanvasImperativeHandleOptions = {
   setExportFrameProps: (props: SvgCanvasProps | null) => void
   ref: ForwardedRef<SvgCanvasRef>
   props: SvgCanvasProps
-  canvasRef: RefObject<HTMLCanvasElement | null>
-  containerRef: RefObject<HTMLDivElement | null>
-  rendererRef: MutableRefObject<THREE.WebGLRenderer | null>
-  cameraRef: MutableRefObject<THREE.PerspectiveCamera | null>
-  exportRenderOptionsRef: MutableRefObject<ExportRenderOptions | null>
-  exportRenderSnapshotRef: MutableRefObject<ExportRenderSnapshot | null>
-  requestRenderRef: MutableRefObject<() => void>
-  renderFrameRef: MutableRefObject<() => void>
-  pivotGroupRef: MutableRefObject<THREE.Group | null>
-  iconAGroupRef: MutableRefObject<THREE.Group | null>
-  iconBGroupRef: MutableRefObject<THREE.Group | null>
-  canvasRecorder: CanvasRecorder
-  resetViewFrameRef: MutableRefObject<number | null>
   viewNudgeFrameRef: MutableRefObject<number | null>
-  isInertiaActiveRef: MutableRefObject<boolean>
-  rotationVelocityRef: MutableRefObject<{ x: number; y: number }>
-  currentZoomRef: MutableRefObject<number>
-  targetZoomRef: MutableRefObject<number>
-  animationStartRef: MutableRefObject<number>
   finishViewRotation: (force?: boolean) => void
   liveRenderPropsRef: MutableRefObject<SvgCanvasLiveRenderProps>
   resetTransformRef: MutableRefObject<SvgResetTransform | null>
 }
 
 export function useSvgCanvasImperativeHandle({
+  scene,
   exportCaptureRef,
   ref,
   setExportFrameProps,
   props,
-  canvasRef,
-  containerRef,
-  rendererRef,
-  cameraRef,
-  exportRenderOptionsRef,
-  exportRenderSnapshotRef,
-  requestRenderRef,
-  renderFrameRef,
-  pivotGroupRef,
-  iconAGroupRef,
-  iconBGroupRef,
-  canvasRecorder,
-  resetViewFrameRef,
   viewNudgeFrameRef,
-  isInertiaActiveRef,
-  rotationVelocityRef,
-  currentZoomRef,
-  targetZoomRef,
-  animationStartRef,
   finishViewRotation,
   liveRenderPropsRef,
   resetTransformRef,
 }: SvgCanvasImperativeHandleOptions) {
   const capturedCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const commitRotationEdit = () => {
-    if (resetViewFrameRef.current !== null) {
-      cancelAnimationFrame(resetViewFrameRef.current)
-      resetViewFrameRef.current = null
+    if (scene.resetViewFrameRef.current !== null) {
+      cancelAnimationFrame(scene.resetViewFrameRef.current)
+      scene.resetViewFrameRef.current = null
       resetTransformRef.current = null
     }
     if (viewNudgeFrameRef.current !== null) {
       cancelAnimationFrame(viewNudgeFrameRef.current)
       viewNudgeFrameRef.current = null
     }
-    isInertiaActiveRef.current = false
-    rotationVelocityRef.current = { x: 0, y: 0 }
+    scene.isInertiaActiveRef.current = false
+    scene.rotationVelocityRef.current = { x: 0, y: 0 }
     finishViewRotation(true)
   }
   const captureRenderedFrame = () =>
@@ -111,7 +65,7 @@ export function useSvgCanvasImperativeHandle({
         onCancel: () => reject(new Error("Render capture was canceled.")),
         onFrame: () => {
           try {
-            const canvas = canvasRef.current
+            const canvas = scene.canvasRef.current
             if (!canvas) throw new Error("The export canvas is not ready.")
             const captured =
               capturedCanvasRef.current ?? document.createElement("canvas")
@@ -128,30 +82,30 @@ export function useSvgCanvasImperativeHandle({
           }
         },
       }
-      requestRenderRef.current()
+      scene.requestRenderRef.current()
     })
   const prepareExportRender = (options: ExportRenderOptions) => {
-    const renderer = rendererRef.current
-    const camera = cameraRef.current
+    const renderer = scene.rendererRef.current
+    const camera = scene.cameraRef.current
     if (!renderer || !camera) {
       throw new Error("The 3D preview is not ready.")
     }
-    if (exportRenderSnapshotRef.current) {
+    if (scene.exportRenderSnapshotRef.current) {
       throw new Error("Another render export is already running.")
     }
     commitRotationEdit()
 
     const width = Math.max(64, Math.round(options.width))
     const height = Math.max(64, Math.round(options.height))
-    exportRenderSnapshotRef.current = {
+    scene.exportRenderSnapshotRef.current = {
       size: renderer.getSize(new THREE.Vector2()),
       pixelRatio: renderer.getPixelRatio(),
       cameraAspect: camera.aspect,
-      zoom: currentZoomRef.current,
+      zoom: scene.currentZoomRef.current,
       clearColor: renderer.getClearColor(new THREE.Color()).clone(),
       clearAlpha: renderer.getClearAlpha(),
     }
-    exportRenderOptionsRef.current = {
+    scene.exportRenderOptionsRef.current = {
       width,
       height,
       backgroundColor: options.backgroundColor,
@@ -164,18 +118,18 @@ export function useSvgCanvasImperativeHandle({
     )
     camera.aspect = width / height
     camera.updateProjectionMatrix()
-    requestRenderRef.current()
+    scene.requestRenderRef.current()
   }
 
   const restorePreviewRender = () => {
     exportCaptureRef.current?.onCancel()
     exportCaptureRef.current = null
-    const renderer = rendererRef.current
-    const camera = cameraRef.current
+    const renderer = scene.rendererRef.current
+    const camera = scene.cameraRef.current
     setExportFrameProps(null)
-    const snapshot = exportRenderSnapshotRef.current
-    exportRenderOptionsRef.current = null
-    exportRenderSnapshotRef.current = null
+    const snapshot = scene.exportRenderSnapshotRef.current
+    scene.exportRenderOptionsRef.current = null
+    scene.exportRenderSnapshotRef.current = null
     if (!renderer || !camera || !snapshot) return
 
     renderer.setPixelRatio(snapshot.pixelRatio)
@@ -183,32 +137,36 @@ export function useSvgCanvasImperativeHandle({
     renderer.setClearColor(snapshot.clearColor, snapshot.clearAlpha)
     camera.aspect = snapshot.cameraAspect
     camera.updateProjectionMatrix()
-    requestRenderRef.current()
+    scene.requestRenderRef.current()
   }
 
   useImperativeHandle(ref, () => ({
     commitRotationEdit,
     renderLayoutSnapshot() {
-      if (!containerRef.current || exportRenderOptionsRef.current) return
+      if (!scene.containerRef.current || scene.exportRenderOptionsRef.current)
+        return
       resizeSvgScene({
-        container: containerRef.current,
-        cameraRef,
-        rendererRef,
-        currentZoomRef,
+        container: scene.containerRef.current,
+        cameraRef: scene.cameraRef,
+        rendererRef: scene.rendererRef,
+        currentZoomRef: scene.currentZoomRef,
       })
-      renderFrameRef.current()
+      scene.renderFrameRef.current()
     },
     async exportGltf() {
-      if (!pivotGroupRef.current) {
+      if (!scene.pivotGroupRef.current) {
         return Promise.reject(
           new Error("The 3D preview is not ready to export yet.")
         )
       }
       const { exportFilamentGltf } = await import("./SvgExport")
       return exportFilamentGltf({
-        pivotGroup: pivotGroupRef.current,
+        pivotGroup: scene.pivotGroupRef.current,
         props,
-        sourceGroups: [iconAGroupRef.current, iconBGroupRef.current],
+        sourceGroups: [
+          scene.iconAGroupRef.current,
+          scene.iconBGroupRef.current,
+        ],
         applyModelScale: applySvgModelScale,
       })
     },
@@ -238,37 +196,18 @@ export function useSvgCanvasImperativeHandle({
     prepareExportRender,
     restorePreviewRender,
 
-    startRecording(options?: CanvasRecorderOptions) {
-      if (!rendererRef.current || !canvasRef.current) {
-        throw new Error("The 3D preview canvas is not ready.")
-      }
-      canvasRecorder.startRecording(canvasRef.current, options)
-    },
-
-    requestRecordingFrame() {
-      canvasRecorder.requestFrame()
-    },
-
-    stopRecording(callback: (blob: Blob) => void) {
-      canvasRecorder.stopRecording(callback)
-    },
-
-    cancelRecording() {
-      canvasRecorder.cancelRecording()
-    },
-
     resetRotation() {
       commitRotationEdit()
       animateSvgViewReset({
-        resetViewFrameRef,
+        resetViewFrameRef: scene.resetViewFrameRef,
         viewNudgeFrameRef,
-        isInertiaActiveRef,
-        rotationVelocityRef,
-        currentZoomRef,
-        targetZoomRef,
-        animationStartRef,
+        isInertiaActiveRef: scene.isInertiaActiveRef,
+        rotationVelocityRef: scene.rotationVelocityRef,
+        currentZoomRef: scene.currentZoomRef,
+        targetZoomRef: scene.targetZoomRef,
+        animationStartRef: scene.animationStartRef,
         onZoomChange: props.onZoomChange,
-        requestRender: () => requestRenderRef.current(),
+        requestRender: () => scene.requestRenderRef.current(),
         artworkTransform:
           resetTransformRef.current ?? liveRenderPropsRef.current,
         resetArtwork: !liveRenderPropsRef.current.isPlaying,

@@ -12,7 +12,7 @@ import type { ExportModal } from "./ExportModal"
 import { InspectorSidebar } from "./InspectorSidebar"
 import type { InspectorTimeProps } from "./EditorInspectorProps"
 import type { PlaybackClock } from "./PlaybackClock"
-import { usePlaybackClockTime } from "./useEditorPlaybackState"
+import { useThrottledPlaybackClockTime } from "./useEditorPlaybackState"
 import { TimelineDock } from "./TimelineDock"
 import { ViewportStage } from "./ViewportStage"
 import { NewProjectDialog } from "./NewProjectDialog"
@@ -40,16 +40,26 @@ type InspectorPlayhead = {
 }
 
 /**
- * The inspector follows the playhead during playback, so values move with the
- * animation; only it re-renders each frame, not the timeline or the rest.
+ * The inspector follows animated properties on a throttled cadence (~10 Hz)
+ * during playback instead of re-rendering the entire sidebar at 60 fps, and
+ * stays completely idle when no inspector properties have keyframes.
  */
 function LiveInspectorSidebar({
   playhead,
   ...props
 }: ComponentProps<typeof InspectorSidebar> & { playhead: InspectorPlayhead }) {
   const { clock, isPlaying, propsAt } = playhead
-  const time = usePlaybackClockTime(isPlaying ? clock : undefined)
-  return <InspectorSidebar {...props} {...(isPlaying ? propsAt(time) : null)} />
+  const hasAnimatedInspectorProps = props.editScopeProps.properties.some(
+    (property) => property.times.length > 0
+  )
+  const followPlayback = isPlaying && hasAnimatedInspectorProps
+  const time = useThrottledPlaybackClockTime(
+    followPlayback ? clock : undefined,
+    100
+  )
+  return (
+    <InspectorSidebar {...props} {...(followPlayback ? propsAt(time) : null)} />
+  )
 }
 
 export type AppLayoutViewProps = {

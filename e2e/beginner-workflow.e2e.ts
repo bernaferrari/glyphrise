@@ -261,20 +261,38 @@ test("restoring older depth animations regenerates internal quality frames witho
   await page.getByRole("button", { name: "Add property", exact: true }).click()
   await page.getByRole("button", { name: "Depth", exact: true }).click()
   await backup(page)
-  await page.evaluate(() => {
-    for (const key of Object.keys(localStorage)) {
-      const raw = localStorage.getItem(key)
-      if (!raw) continue
-      try {
-        const document = JSON.parse(raw)
-        if (document.snapshot?.qualityKeyframes) {
-          document.snapshot.qualityKeyframes = []
-          localStorage.setItem(key, JSON.stringify(document))
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("glyphrise-projects", 1)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    const tx = db.transaction("kv", "readwrite")
+    const store = tx.objectStore("kv")
+    await new Promise<void>((resolve, reject) => {
+      const cursorRequest = store.openCursor()
+      cursorRequest.onsuccess = () => {
+        const cursor = cursorRequest.result
+        if (!cursor) {
+          resolve()
+          return
         }
-      } catch {
-        /* Ignore non-document preferences. */
+        if (typeof cursor.value === "string") {
+          try {
+            const document = JSON.parse(cursor.value)
+            if (document.snapshot?.qualityKeyframes) {
+              document.snapshot.qualityKeyframes = []
+              cursor.update(JSON.stringify(document))
+            }
+          } catch {
+            /* Ignore non-document records. */
+          }
+        }
+        cursor.continue()
       }
-    }
+      cursorRequest.onerror = () => reject(cursorRequest.error)
+    })
+    db.close()
   })
   await page.addInitScript(() => {
     const notices: string[] = []

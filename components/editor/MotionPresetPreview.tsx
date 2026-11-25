@@ -2,6 +2,7 @@
 
 import type { CSSProperties, ReactNode } from "react"
 import { cn } from "@/lib/utils"
+import { stripSvgPreviewIds } from "../3d/SvgText"
 import type { AnimationPresetId } from "./AnimationPresetModel"
 
 // Sized natively rather than CSS-scaled, so the icon stays centered in
@@ -57,7 +58,7 @@ export function MotionPresetPreview({
   const art: ReactNode = svgContent ? (
     <span
       className="grid place-items-center"
-      dangerouslySetInnerHTML={{ __html: svgContent }}
+      dangerouslySetInnerHTML={{ __html: stripSvgPreviewIds(svgContent) }}
     />
   ) : (
     <span className={glyph}>✦</span>

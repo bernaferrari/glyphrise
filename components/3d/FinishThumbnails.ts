@@ -138,11 +138,24 @@ const getStage = (): ThumbnailStage | null => {
     const scratch = create2d()
     if (!output || !scratch) throw new Error("2D canvas unavailable")
 
+    const canvas = document.createElement("canvas")
     const renderer = new THREE.WebGLRenderer({
-      canvas: document.createElement("canvas"),
+      canvas,
       antialias: true,
       alpha: true,
       preserveDrawingBuffer: true,
+    })
+    canvas.addEventListener("webglcontextlost", (event) => {
+      event.preventDefault()
+      if (stage?.renderer === renderer) {
+        stage.sphere.geometry.dispose()
+        stage.backdrop.geometry.dispose()
+        ;(stage.backdrop.material as THREE.Material).dispose()
+        stage.maskMaterial.dispose()
+        stage.stripes.dispose()
+        stage.scene.environment?.dispose()
+        stage = undefined
+      }
     })
     renderer.setPixelRatio(1)
     renderer.setSize(THUMBNAIL_SIZE, THUMBNAIL_SIZE, false)

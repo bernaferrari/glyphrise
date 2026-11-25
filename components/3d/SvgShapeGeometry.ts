@@ -7,11 +7,14 @@ import {
   type SvgExtrudeBaseSettings,
 } from "./SvgExtrudeSettings"
 import {
-  computeSkeletonRoof,
   type RoofVertex,
   type SkeletonPoint,
   type SkeletonRoofResult,
 } from "./StraightSkeleton"
+import {
+  computeSkeletonRoofCached,
+  type SkeletonRoofInput,
+} from "./StraightSkeletonClient"
 
 export type SvgShapeGeometryResult = {
   geometry: THREE.BufferGeometry
@@ -125,6 +128,23 @@ const faceSignedArea = (face: RoofVertex[]) => {
   return sum / 2
 }
 
+export const extractShapeMedialRoofContours = (
+  shape: THREE.Shape,
+  curveSegments: number
+): SkeletonRoofInput | null => {
+  const { outerContour, holeContours } = extractShapeContours(
+    shape,
+    curveSegments
+  )
+  if (outerContour.length < 3) return null
+  return {
+    outer: outerContour.map((point) => ({ x: point.x, y: point.y })),
+    holes: holeContours.map((hole) =>
+      hole.map((point) => ({ x: point.x, y: point.y }))
+    ),
+  }
+}
+
 /**
  * Computes the straight-skeleton roof for one shape. Exposed so the model
  * builder can precompute roofs for every shape of an icon and derive one
@@ -134,21 +154,9 @@ export const computeShapeMedialRoof = (
   shape: THREE.Shape,
   curveSegments: number
 ): SkeletonRoofResult | null => {
-  const { outerContour, holeContours } = extractShapeContours(
-    shape,
-    curveSegments
-  )
-  if (outerContour.length < 3) return null
-  try {
-    return computeSkeletonRoof(
-      outerContour.map((point) => ({ x: point.x, y: point.y })),
-      holeContours.map((hole) =>
-        hole.map((point) => ({ x: point.x, y: point.y }))
-      )
-    )
-  } catch {
-    return null
-  }
+  const input = extractShapeMedialRoofContours(shape, curveSegments)
+  if (!input) return null
+  return computeSkeletonRoofCached(input)
 }
 
 export const collectRoofRidgeHeights = (roof: SkeletonRoofResult): number[] => {

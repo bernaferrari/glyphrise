@@ -33,6 +33,52 @@ export const usePlaybackClockTime = (
   )
 }
 
+/**
+ * Throttled playhead subscription for form/inspector readouts that follow
+ * playback without re-rendering full sidebar panels at 60 fps.
+ */
+export function useThrottledPlaybackClockTime(
+  clock: PlaybackClock | undefined,
+  intervalMs = 100
+) {
+  const [time, setTime] = useState(() => (clock ? clock.get() : 0))
+
+  useEffect(() => {
+    if (!clock) return
+    let lastCommittedAt = performance.now()
+    let pendingTimer: number | null = null
+    setTime(clock.get())
+
+    const unsubscribe = clock.subscribe(() => {
+      const now = performance.now()
+      const elapsed = now - lastCommittedAt
+      if (elapsed >= intervalMs) {
+        lastCommittedAt = now
+        if (pendingTimer !== null) {
+          window.clearTimeout(pendingTimer)
+          pendingTimer = null
+        }
+        setTime(clock.get())
+        return
+      }
+      if (pendingTimer === null) {
+        pendingTimer = window.setTimeout(() => {
+          pendingTimer = null
+          lastCommittedAt = performance.now()
+          setTime(clock.get())
+        }, intervalMs - elapsed)
+      }
+    })
+
+    return () => {
+      unsubscribe()
+      if (pendingTimer !== null) window.clearTimeout(pendingTimer)
+    }
+  }, [clock, intervalMs])
+
+  return clock ? time : 0
+}
+
 export function useEditorPlaybackState({
   store,
   duration,
@@ -41,9 +87,9 @@ export function useEditorPlaybackState({
   duration: number
 }) {
   const [clock] = useState(() => createPlaybackClock(0))
-  // The editor's time: where the playhead rests. Playback only moves `clock`
-  // and commits here when it stops, so the inspector and timeline rows don't
-  // re-render on every frame.
+  // The editor's resting time. Playback advances `clock` without updating
+  // React state on every frame; the canvas and playhead follow at 60 fps,
+  // while animated inspector readouts subscribe on a throttled cadence.
   const [currentTime, setCommittedTime] = useState(0)
   const [isPlaying, setIsPlayingState] = useState(false)
   const isPlayingRef = useRef(false)
@@ -78,11 +124,9 @@ export function useEditorPlaybackState({
   )
 
   const {
-    isVideoExportPendingRef,
     isVideoExporting,
     videoExportProgress,
     exportTimelineVideo,
-    stopVideoExportRecording,
     cancelVideoExport,
   } = useVideoExport({
     canvasRef: canvas3DRef,
@@ -122,8 +166,6 @@ export function useEditorPlaybackState({
       }
       playheadFrameRef.current = null
       setIsPlaying(false)
-      if (isVideoExportPendingRef.current)
-        window.requestAnimationFrame(stopVideoExportRecording)
     }
 
     playheadFrameRef.current = requestAnimationFrame(tick)
@@ -132,15 +174,7 @@ export function useEditorPlaybackState({
         cancelAnimationFrame(playheadFrameRef.current)
       playheadFrameRef.current = null
     }
-  }, [
-    clock,
-    duration,
-    isPlaying,
-    isVideoExportPendingRef,
-    loop,
-    setIsPlaying,
-    stopVideoExportRecording,
-  ])
+  }, [clock, duration, isPlaying, loop, setIsPlaying])
 
   const stopPlayback = useCallback(() => setIsPlaying(false), [setIsPlaying])
 
@@ -186,7 +220,6 @@ export function useEditorPlaybackState({
     isVideoExporting,
     videoExportProgress,
     exportTimelineVideo,
-    stopVideoExportRecording,
     cancelVideoExport,
     stopPlayback,
     togglePlayback,

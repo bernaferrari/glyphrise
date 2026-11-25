@@ -6,7 +6,6 @@ import { updateGroupMaterialSettings } from "./SvgMaterialState"
 import { updateSceneLights } from "./SvgSceneSetup"
 import { SvgCanvasOverlays } from "./SvgCanvasOverlays"
 import type { SvgCanvasProps, SvgCanvasRef } from "./SvgTypes"
-import { useCanvasRecorder } from "./useCanvasRecorder"
 import { useSvgCanvasImperativeHandle } from "./useSvgCanvasImperativeHandle"
 import { useSvgCanvasLiveRefs } from "./useSvgCanvasLiveRefs"
 import { useSvgModelGroups } from "./useSvgModelGroups"
@@ -32,45 +31,8 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
       onFrame: () => void
       onCancel: () => void
     } | null>(null)
-    const {
-      containerRef,
-      canvasRef,
-      rotationDragTooltipRef,
-      sceneRef,
-      rendererRef,
-      cameraRef,
-      animationStartRef,
-      ambientLightRef,
-      keyLightRef,
-      softboxLightRef,
-      rimLightRef,
-      pivotGroupRef,
-      iconAGroupRef,
-      iconBGroupRef,
-      centerMarkerRef,
-      isDraggingRef,
-      isInertiaActiveRef,
-      hasViewDragMovedRef,
-      pointerStartPositionRef,
-      previousPointerPositionRef,
-      rotationVelocityRef,
-      activePointerIdRef,
-      targetZoomRef,
-      currentZoomRef,
-      clipPlaneARef,
-      clipPlaneBRef,
-      orientationGizmoRefs,
-      transformGizmoGroupRef,
-      transformGizmoHitObjectsRef,
-      rotationDragOverlayRef,
-      selectionRaycasterRef,
-      selectionPointerRef,
-      resetViewFrameRef,
-      exportRenderOptionsRef,
-      exportRenderSnapshotRef,
-      requestRenderRef,
-      renderFrameRef,
-    } = useSvgCanvasSceneRefs(props.zoom)
+    const scene = useSvgCanvasSceneRefs(props.zoom)
+    const [sceneGeneration, setSceneGeneration] = useState(0)
     const pathOverridesASignature = useMemo(
       () => pathRebuildSignature(props.pathOverridesA),
       [props.pathOverridesA]
@@ -100,8 +62,6 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
       onRotationAxisChangeRef,
     } = useSvgCanvasLiveRefs(props)
 
-    const canvasRecorder = useCanvasRecorder()
-
     const {
       beginTransformMove,
       beginTransformScale,
@@ -110,13 +70,13 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
       setTransformGizmoHighlight,
       updateTransformGizmo,
     } = useTransformGizmoInteractions({
-      canvasRef,
-      cameraRef,
-      pivotGroupRef,
-      transformGizmoGroupRef,
-      transformGizmoHitObjectsRef,
-      rotationDragOverlayRef,
-      rotationDragTooltipRef,
+      canvasRef: scene.canvasRef,
+      cameraRef: scene.cameraRef,
+      pivotGroupRef: scene.pivotGroupRef,
+      transformGizmoGroupRef: scene.transformGizmoGroupRef,
+      transformGizmoHitObjectsRef: scene.transformGizmoHitObjectsRef,
+      rotationDragOverlayRef: scene.rotationDragOverlayRef,
+      rotationDragTooltipRef: scene.rotationDragTooltipRef,
       liveRenderPropsRef,
       onObjectScaleChangeRef,
       onObjectScaleAxisChangeRef,
@@ -127,15 +87,15 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
       useSvgRotationDrag({
         liveRenderPropsRef,
         onViewRotationSet: props.onViewRotationSet,
-        requestRender: () => requestRenderRef.current(),
+        requestRender: () => scene.requestRenderRef.current(),
       })
     const onArtworkRotationSetRef =
       useRef<SvgCanvasProps["onViewRotationSet"]>(undefined)
     onArtworkRotationSetRef.current = setViewRotation
     const cancelViewReset = () => {
-      if (resetViewFrameRef.current === null) return false
-      cancelAnimationFrame(resetViewFrameRef.current)
-      resetViewFrameRef.current = null
+      if (scene.resetViewFrameRef.current === null) return false
+      cancelAnimationFrame(scene.resetViewFrameRef.current)
+      scene.resetViewFrameRef.current = null
       resetTransformRef.current = null
       return true
     }
@@ -146,8 +106,8 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
       alignViewToAxis,
     } = useSvgViewNudge({
       getRotation: () => liveRenderPropsRef.current.rotationOffset,
-      isInertiaActiveRef,
-      rotationVelocityRef,
+      isInertiaActiveRef: scene.isInertiaActiveRef,
+      rotationVelocityRef: scene.rotationVelocityRef,
       onViewRotationSetRef: onArtworkRotationSetRef,
     })
 
@@ -156,73 +116,27 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
     }, [modelReady, props.onModelReadyChange])
 
     useSvgCanvasImperativeHandle({
+      scene,
       exportCaptureRef,
       setExportFrameProps,
       ref,
       props,
       liveRenderPropsRef,
       resetTransformRef,
-      canvasRef,
-      containerRef,
-      rendererRef,
-      cameraRef,
-      exportRenderOptionsRef,
-      exportRenderSnapshotRef,
-      requestRenderRef,
-      renderFrameRef,
-      pivotGroupRef,
-      iconAGroupRef,
-      iconBGroupRef,
-      canvasRecorder,
-      resetViewFrameRef,
       viewNudgeFrameRef,
-      isInertiaActiveRef,
-      rotationVelocityRef,
-      currentZoomRef,
-      targetZoomRef,
-      animationStartRef,
       finishViewRotation,
     })
 
     // Synchronize sidebar zooms with internal targetZoomRef
     useEffect(() => {
-      targetZoomRef.current = props.zoom
-    }, [props.zoom])
+      scene.targetZoomRef.current = props.zoom
+    }, [props.zoom, scene])
 
     useSvgCanvasSceneLifecycle({
       props,
-      canvasRef,
-      containerRef,
-      sceneRef,
-      rendererRef,
-      cameraRef,
-      animationStartRef,
-      ambientLightRef,
-      keyLightRef,
-      softboxLightRef,
-      rimLightRef,
-      pivotGroupRef,
-      iconAGroupRef,
-      iconBGroupRef,
-      centerMarkerRef,
-      clipPlaneARef,
-      clipPlaneBRef,
-      transformGizmoGroupRef,
-      transformGizmoHitObjectsRef,
-      rotationDragOverlayRef,
-      selectionRaycasterRef,
-      selectionPointerRef,
-      resetViewFrameRef,
-      isDraggingRef,
-      isInertiaActiveRef,
-      hasViewDragMovedRef,
-      activePointerIdRef,
-      pointerStartPositionRef,
-      previousPointerPositionRef,
-      rotationVelocityRef,
+      scene,
+      sceneGeneration,
       viewInertiaEnabledRef,
-      targetZoomRef,
-      currentZoomRef,
       hitTransformGizmo,
       beginTransformScale,
       beginTransformMove,
@@ -234,21 +148,38 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
       },
       applyViewRotationDelta,
       cancelViewNudge,
-      requestRenderRef,
+      onSceneError: (message) => {
+        if (message) {
+          setModelReady(false)
+          setModelError(message)
+        }
+      },
+      onContextLost: () => {
+        setModelReady(false)
+        setModelError(
+          "The 3D graphics context was lost. Restoring automatically…"
+        )
+      },
+      onContextRestored: () => {
+        setModelError(null)
+        setSceneGeneration((generation) => generation + 1)
+      },
     })
 
     // Effect: Updates Lights
     useEffect(() => {
       updateSceneLights({
         props,
-        ambientLight: ambientLightRef.current,
-        keyLight: keyLightRef.current,
-        softboxLight: softboxLightRef.current,
-        rimLight: rimLightRef.current,
-        renderer: rendererRef.current,
-        scene: sceneRef.current,
+        ambientLight: scene.ambientLightRef.current,
+        keyLight: scene.keyLightRef.current,
+        softboxLight: scene.softboxLightRef.current,
+        rimLight: scene.rimLightRef.current,
+        renderer: scene.rendererRef.current,
+        scene: scene.sceneRef.current,
       })
     }, [
+      scene,
+      sceneGeneration,
       props.ambientColor,
       props.ambientIntensity,
       props.keyLightColor,
@@ -262,11 +193,12 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
 
     useSvgModelGroups({
       props,
-      pivotGroupRef,
-      iconAGroupRef,
-      iconBGroupRef,
-      clipPlaneARef,
-      clipPlaneBRef,
+      sceneGeneration,
+      pivotGroupRef: scene.pivotGroupRef,
+      iconAGroupRef: scene.iconAGroupRef,
+      iconBGroupRef: scene.iconBGroupRef,
+      clipPlaneARef: scene.clipPlaneARef,
+      clipPlaneBRef: scene.clipPlaneBRef,
       setModelReady,
       setModelError,
       pathOverridesASignature,
@@ -288,9 +220,11 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
         emissiveIntensity: props.emissiveIntensity,
         wireframe: props.wireframe,
       }
-      updateGroupMaterialSettings(iconAGroupRef.current, materialSettings)
-      updateGroupMaterialSettings(iconBGroupRef.current, materialSettings)
+      updateGroupMaterialSettings(scene.iconAGroupRef.current, materialSettings)
+      updateGroupMaterialSettings(scene.iconBGroupRef.current, materialSettings)
     }, [
+      scene,
+      sceneGeneration,
       props.materialPreset,
       props.roughness,
       props.metalness,
@@ -304,43 +238,24 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
     ])
 
     useSvgRenderLoop({
+      scene,
       exportCaptureRef,
-      sceneRef,
-      rendererRef,
-      cameraRef,
       liveRenderPropsRef,
       resetTransformRef,
-      isInertiaActiveRef,
-      rotationVelocityRef,
       applyViewRotationDelta,
       finishViewRotation,
-      pivotGroupRef,
-      iconAGroupRef,
-      iconBGroupRef,
-      currentZoomRef,
-      targetZoomRef,
-      orientationGizmoRefs,
-      clipPlaneARef,
-      clipPlaneBRef,
-      centerMarkerRef,
-      transformGizmoGroupRef,
-      exportRenderOptionsRef,
-      exportRenderSnapshotRef,
-      requestRenderRef,
-      renderFrameRef,
-      isDraggingRef,
       updateTransformGizmo,
     })
 
     // React/property changes invalidate one frame. The loop keeps itself alive
     // only during playback, gestures, inertia, zoom settling, and export.
     useEffect(() => {
-      requestRenderRef.current()
-    }, [modelReady, props, requestRenderRef])
+      scene.requestRenderRef.current()
+    }, [modelReady, props, scene, sceneGeneration])
 
     return (
       <div
-        ref={containerRef}
+        ref={scene.containerRef}
         role="region"
         aria-label="3D preview"
         aria-describedby="glyphrise-preview-instructions"
@@ -351,7 +266,7 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
           Rotation on the current frame. Pinch or scroll to zoom.
         </span>
         <canvas
-          ref={canvasRef}
+          ref={scene.canvasRef}
           aria-hidden="true"
           className="block h-full w-full cursor-grab touch-none active:cursor-grabbing"
         />
@@ -359,8 +274,8 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
           showOrientationGizmo={props.showOrientationGizmo}
           modelReady={modelReady}
           modelError={modelError}
-          orientationGizmoRefs={orientationGizmoRefs}
-          rotationDragTooltipRef={rotationDragTooltipRef}
+          orientationGizmoRefs={scene.orientationGizmoRefs}
+          rotationDragTooltipRef={scene.rotationDragTooltipRef}
           onAlignViewToAxis={(axis) => {
             cancelViewReset()
             alignViewToAxis(axis)
@@ -370,7 +285,7 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
             // snapping an almost-zero tween value back to zero.
             if (cancelViewReset()) {
               onArtworkRotationSetRef.current?.({ x: 0, y: 0, z: 0 })
-              currentZoomRef.current = targetZoomRef.current
+              scene.currentZoomRef.current = scene.targetZoomRef.current
             }
             nudgeViewRotation(axis, direction)
           }}

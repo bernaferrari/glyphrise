@@ -1,4 +1,8 @@
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import type { ExportSceneSnapshot } from "./ExportSceneSnapshot"
 import { generateR3fCode } from "./ExportR3fTemplate"
@@ -81,6 +85,110 @@ describe("ExportR3fTemplate", () => {
         plugins: ["typescript", "jsx"],
       })
     ).not.toThrow()
+  })
+
+  it("emits TypeScript that compiles cleanly without syntax or semantic errors", () => {
+    const workDir = mkdtempSync(join(tmpdir(), "glyphrise-r3f-"))
+    try {
+      const repoRoot = resolve(process.cwd())
+      writeFileSync(
+        join(workDir, "GlyphriseExport.tsx"),
+        generateR3fCode(scene)
+      )
+      writeFileSync(
+        join(workDir, "r3f-modules.d.ts"),
+        `
+          declare module '@react-three/fiber' {
+            import type { ReactNode } from 'react';
+            export function Canvas(props: Record<string, unknown> & { children?: ReactNode }): ReactNode;
+            export function useFrame(callback: (state: { clock: { elapsedTime: number } }) => void): void;
+          }
+          declare module '@react-three/drei' {
+            import type { ReactNode } from 'react';
+            export function Center(props: { children?: ReactNode }): ReactNode;
+          }
+        `
+      )
+      writeFileSync(
+        join(workDir, "r3f-jsx.d.ts"),
+        `
+          import type * as THREE from 'three';
+          import type { Key, ReactNode, Ref } from 'react';
+          declare module 'react' {
+            namespace JSX {
+              interface IntrinsicElements {
+                ambientLight: { key?: Key; intensity?: number };
+                directionalLight: {
+                  key?: Key;
+                  ref?: Ref<THREE.DirectionalLight>;
+                  position?: [number, number, number];
+                  intensity?: number;
+                  castShadow?: boolean;
+                };
+                group: {
+                  key?: Key;
+                  ref?: Ref<THREE.Group>;
+                  dispose?: null;
+                  visible?: boolean;
+                  children?: ReactNode;
+                };
+                mesh: {
+                  key?: Key;
+                  geometry?: THREE.BufferGeometry;
+                  material?: THREE.Material;
+                  castShadow?: boolean;
+                  receiveShadow?: boolean;
+                };
+              }
+            }
+          }
+        `
+      )
+      writeFileSync(
+        join(workDir, "tsconfig.json"),
+        JSON.stringify({
+          compilerOptions: {
+            target: "ES2022",
+            module: "ESNext",
+            moduleResolution: "Bundler",
+            jsx: "react-jsx",
+            strict: true,
+            noEmit: true,
+            skipLibCheck: true,
+            typeRoots: [join(repoRoot, "node_modules/@types")],
+            paths: {
+              react: [join(repoRoot, "node_modules/@types/react/index.d.ts")],
+              "react/jsx-runtime": [
+                join(repoRoot, "node_modules/@types/react/jsx-runtime.d.ts"),
+              ],
+              three: [join(repoRoot, "node_modules/@types/three/index.d.ts")],
+              "three/examples/jsm/loaders/SVGLoader.js": [
+                join(
+                  repoRoot,
+                  "node_modules/@types/three/examples/jsm/loaders/SVGLoader.d.ts"
+                ),
+              ],
+            },
+          },
+          include: ["GlyphriseExport.tsx", "r3f-modules.d.ts", "r3f-jsx.d.ts"],
+        })
+      )
+      const tscBin = join(repoRoot, "node_modules/.bin/tsc")
+      try {
+        execFileSync(tscBin, ["-p", join(workDir, "tsconfig.json")], {
+          stdio: "pipe",
+          encoding: "utf8",
+        })
+      } catch (error) {
+        const stderr =
+          error && typeof error === "object" && "stdout" in error
+            ? String((error as { stdout?: unknown }).stdout)
+            : String(error)
+        throw new Error(`Generated R3F TSX failed typecheck:\n${stderr}`)
+      }
+    } finally {
+      rmSync(workDir, { recursive: true, force: true })
+    }
   })
 
   it("carries authored wipes, path overrides, and animated light position into the starter", () => {

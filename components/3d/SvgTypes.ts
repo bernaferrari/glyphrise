@@ -153,15 +153,5 @@ export interface SvgCanvasRef {
   renderExportFrame: (props: SvgCanvasProps) => Promise<HTMLCanvasElement>
   prepareExportRender: (options: ExportRenderOptions) => void
   restorePreviewRender: () => void
-  startRecording: (options?: {
-    frameRate?: number
-    manualFrames?: boolean
-    mimeType?: string
-    videoBitsPerSecond?: number
-    onError?: (error: Error) => void
-  }) => void
-  requestRecordingFrame: () => void
-  stopRecording: (callback: (blob: Blob) => void) => void
-  cancelRecording: () => void
   resetRotation: () => void
 }

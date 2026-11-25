@@ -27,6 +27,8 @@ type SceneResourceRefs = {
   cameraRef: MutableRefObject<THREE.PerspectiveCamera | null>
   animationStartRef: MutableRefObject<number>
   pivotGroupRef: MutableRefObject<THREE.Group | null>
+  iconAGroupRef: MutableRefObject<THREE.Group | null>
+  iconBGroupRef: MutableRefObject<THREE.Group | null>
   centerMarkerRef: MutableRefObject<THREE.Group | null>
   transformGizmoGroupRef: MutableRefObject<THREE.Group | null>
   transformGizmoHitObjectsRef: MutableRefObject<THREE.Object3D[]>
@@ -157,6 +159,19 @@ export const disposeSvgSceneResources = ({
 }: {
   refs: Pick<
     SceneResourceRefs,
+    | "sceneRef"
+    | "rendererRef"
+    | "cameraRef"
+    | "pivotGroupRef"
+    | "iconAGroupRef"
+    | "iconBGroupRef"
+    | "centerMarkerRef"
+    | "keyLightRef"
+    | "ambientLightRef"
+    | "softboxLightRef"
+    | "rimLightRef"
+    | "clipPlaneARef"
+    | "clipPlaneBRef"
     | "transformGizmoGroupRef"
     | "rotationDragOverlayRef"
     | "transformGizmoHitObjectsRef"
@@ -164,11 +179,28 @@ export const disposeSvgSceneResources = ({
   renderer: THREE.WebGLRenderer
   studioEnvironment: THREE.Texture | null
 }) => {
+  disposeObjectTree(refs.iconAGroupRef.current)
+  disposeObjectTree(refs.iconBGroupRef.current)
+  disposeObjectTree(refs.centerMarkerRef.current)
   disposeObjectTree(refs.transformGizmoGroupRef.current)
   disposeObjectTree(refs.rotationDragOverlayRef.current)
+  refs.keyLightRef.current?.shadow?.map?.dispose()
+  refs.iconAGroupRef.current = null
+  refs.iconBGroupRef.current = null
+  refs.centerMarkerRef.current = null
+  refs.pivotGroupRef.current = null
+  refs.sceneRef.current = null
+  refs.rendererRef.current = null
+  refs.cameraRef.current = null
+  refs.ambientLightRef.current = null
+  refs.keyLightRef.current = null
+  refs.softboxLightRef.current = null
+  refs.rimLightRef.current = null
+  refs.clipPlaneARef.current = null
+  refs.clipPlaneBRef.current = null
   refs.transformGizmoGroupRef.current = null
   refs.rotationDragOverlayRef.current = null
   refs.transformGizmoHitObjectsRef.current = []
-  renderer.dispose()
   studioEnvironment?.dispose()
+  renderer.dispose()
 }

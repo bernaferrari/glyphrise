@@ -1,7 +1,6 @@
 "use client"
 
-import { useEffect, useRef, type MutableRefObject, type RefObject } from "react"
-import * as THREE from "three"
+import { useEffect, useRef, type MutableRefObject } from "react"
 import type { TransformAxis, TransformGizmoHandle } from "./TransformGizmo"
 import {
   bindSvgSceneResize,
@@ -10,47 +9,16 @@ import {
 } from "./SvgSceneLifecycle"
 import { bindSvgCanvasPointerInteractions } from "./SvgCanvasInteractions"
 import type { SvgCanvasProps } from "./SvgTypes"
+import type { SvgSceneRefs } from "./useSvgCanvasSceneRefs"
 import { useLatestRef } from "@/lib/use-latest-ref"
 
-type PointerPosition = { x: number; y: number }
 type RotationVelocity = { x: number; y: number }
-
-type NullableRef<T> = MutableRefObject<T | null>
 
 type SvgCanvasSceneLifecycleOptions = {
   props: SvgCanvasProps
-  canvasRef: RefObject<HTMLCanvasElement | null>
-  containerRef: RefObject<HTMLDivElement | null>
-  sceneRef: NullableRef<THREE.Scene>
-  rendererRef: NullableRef<THREE.WebGLRenderer>
-  cameraRef: NullableRef<THREE.PerspectiveCamera>
-  animationStartRef: MutableRefObject<number>
-  ambientLightRef: NullableRef<THREE.AmbientLight>
-  keyLightRef: NullableRef<THREE.DirectionalLight>
-  softboxLightRef: NullableRef<THREE.RectAreaLight>
-  rimLightRef: NullableRef<THREE.DirectionalLight>
-  pivotGroupRef: NullableRef<THREE.Group>
-  iconAGroupRef: NullableRef<THREE.Group>
-  iconBGroupRef: NullableRef<THREE.Group>
-  centerMarkerRef: NullableRef<THREE.Group>
-  clipPlaneARef: NullableRef<THREE.Plane>
-  clipPlaneBRef: NullableRef<THREE.Plane>
-  transformGizmoGroupRef: NullableRef<THREE.Group>
-  transformGizmoHitObjectsRef: MutableRefObject<THREE.Object3D[]>
-  rotationDragOverlayRef: NullableRef<THREE.Group>
-  selectionRaycasterRef: MutableRefObject<THREE.Raycaster>
-  selectionPointerRef: MutableRefObject<THREE.Vector2>
-  resetViewFrameRef: MutableRefObject<number | null>
-  isDraggingRef: MutableRefObject<boolean>
-  isInertiaActiveRef: MutableRefObject<boolean>
-  hasViewDragMovedRef: MutableRefObject<boolean>
-  activePointerIdRef: MutableRefObject<number | null>
-  pointerStartPositionRef: MutableRefObject<PointerPosition>
-  previousPointerPositionRef: MutableRefObject<PointerPosition>
-  rotationVelocityRef: MutableRefObject<RotationVelocity>
+  scene: SvgSceneRefs
+  sceneGeneration: number
   viewInertiaEnabledRef: MutableRefObject<boolean>
-  targetZoomRef: MutableRefObject<number>
-  currentZoomRef: MutableRefObject<number>
   hitTransformGizmo: (event: PointerEvent) => TransformGizmoHandle | null
   beginTransformScale: (event: PointerEvent, axis?: TransformAxis) => void
   beginTransformMove: (axis: TransformAxis, event: PointerEvent) => void
@@ -62,43 +30,16 @@ type SvgCanvasSceneLifecycleOptions = {
   beginViewDrag: (event: PointerEvent) => void
   applyViewRotationDelta: (delta: RotationVelocity) => void
   cancelViewNudge: () => void
-  requestRenderRef: MutableRefObject<() => void>
+  onSceneError: (message: string | null) => void
+  onContextLost: () => void
+  onContextRestored: () => void
 }
 
 export function useSvgCanvasSceneLifecycle({
   props,
-  canvasRef,
-  containerRef,
-  sceneRef,
-  rendererRef,
-  cameraRef,
-  animationStartRef,
-  ambientLightRef,
-  keyLightRef,
-  softboxLightRef,
-  rimLightRef,
-  pivotGroupRef,
-  iconAGroupRef,
-  iconBGroupRef,
-  centerMarkerRef,
-  clipPlaneARef,
-  clipPlaneBRef,
-  transformGizmoGroupRef,
-  transformGizmoHitObjectsRef,
-  rotationDragOverlayRef,
-  selectionRaycasterRef,
-  selectionPointerRef,
-  resetViewFrameRef,
-  isDraggingRef,
-  isInertiaActiveRef,
-  hasViewDragMovedRef,
-  activePointerIdRef,
-  pointerStartPositionRef,
-  previousPointerPositionRef,
-  rotationVelocityRef,
+  scene,
+  sceneGeneration,
   viewInertiaEnabledRef,
-  targetZoomRef,
-  currentZoomRef,
   hitTransformGizmo,
   beginTransformScale,
   beginTransformMove,
@@ -107,7 +48,9 @@ export function useSvgCanvasSceneLifecycle({
   beginViewDrag,
   applyViewRotationDelta,
   cancelViewNudge,
-  requestRenderRef,
+  onSceneError,
+  onContextLost,
+  onContextRestored,
 }: SvgCanvasSceneLifecycleOptions) {
   const hitTransformGizmoRef = useLatestRef(hitTransformGizmo)
   const beginTransformScaleRef = useLatestRef(beginTransformScale)
@@ -121,35 +64,47 @@ export function useSvgCanvasSceneLifecycle({
   const selectedIconColorRoleRef = useLatestRef(props.selectedIconColorRole)
   const onSelectLayerRef = useLatestRef(props.onSelectLayer)
   const onDeselectLayersRef = useLatestRef(props.onDeselectLayers)
+  const onSceneErrorRef = useLatestRef(onSceneError)
+  const onContextLostRef = useLatestRef(onContextLost)
+  const onContextRestoredRef = useLatestRef(onContextRestored)
   const sceneCreationPropsRef = useRef(props)
+  sceneCreationPropsRef.current = props
 
   useEffect(() => {
-    if (!canvasRef.current || !containerRef.current) return
+    const canvas = scene.canvasRef.current
+    const container = scene.containerRef.current
+    if (!canvas || !container) return
 
-    const canvas = canvasRef.current
-    const container = containerRef.current
-    const { renderer, studioEnvironment } = createSvgSceneResources({
-      canvas,
-      container,
-      props: sceneCreationPropsRef.current,
-      refs: {
-        sceneRef,
-        rendererRef,
-        cameraRef,
-        animationStartRef,
-        pivotGroupRef,
-        centerMarkerRef,
-        transformGizmoGroupRef,
-        transformGizmoHitObjectsRef,
-        rotationDragOverlayRef,
-        clipPlaneARef,
-        clipPlaneBRef,
-        ambientLightRef,
-        keyLightRef,
-        softboxLightRef,
-        rimLightRef,
-      },
-    })
+    let resources: ReturnType<typeof createSvgSceneResources>
+    try {
+      resources = createSvgSceneResources({
+        canvas,
+        container,
+        props: sceneCreationPropsRef.current,
+        refs: scene,
+      })
+      onSceneErrorRef.current(null)
+    } catch (error) {
+      onSceneErrorRef.current(
+        error instanceof Error && error.message
+          ? `WebGL2 could not initialize (${error.message}).`
+          : "WebGL2 is unavailable in this browser or graphics context."
+      )
+      return
+    }
+
+    const { renderer, studioEnvironment } = resources
+
+    const handleContextLost = (event: Event) => {
+      event.preventDefault()
+      onContextLostRef.current()
+    }
+    const handleContextRestored = () => {
+      onContextRestoredRef.current()
+    }
+    canvas.addEventListener("webglcontextlost", handleContextLost)
+    canvas.addEventListener("webglcontextrestored", handleContextRestored)
+
     const unbindCanvasPointerInteractions = bindSvgCanvasPointerInteractions({
       canvas,
       hitTransformGizmo: (event) => hitTransformGizmoRef.current(event),
@@ -164,98 +119,72 @@ export function useSvgCanvasSceneLifecycle({
       beginViewDrag: (event) => beginViewDragRef.current(event),
       applyViewRotationDelta: (delta) =>
         applyViewRotationDeltaRef.current(delta),
-      isDraggingRef,
-      isInertiaActiveRef,
-      hasViewDragMovedRef,
-      activePointerIdRef,
-      pointerStartPositionRef,
-      previousPointerPositionRef,
+      isDraggingRef: scene.isDraggingRef,
+      isInertiaActiveRef: scene.isInertiaActiveRef,
+      hasViewDragMovedRef: scene.hasViewDragMovedRef,
+      activePointerIdRef: scene.activePointerIdRef,
+      pointerStartPositionRef: scene.pointerStartPositionRef,
+      previousPointerPositionRef: scene.previousPointerPositionRef,
       onZoomChange: (zoom) => onZoomChangeRef.current?.(zoom),
-      rotationVelocityRef,
+      rotationVelocityRef: scene.rotationVelocityRef,
       viewInertiaEnabledRef,
-      targetZoomRef,
-      currentZoomRef,
-      animationStartRef,
-      iconAGroupRef,
-      iconBGroupRef,
+      targetZoomRef: scene.targetZoomRef,
+      currentZoomRef: scene.currentZoomRef,
+      animationStartRef: scene.animationStartRef,
+      iconAGroupRef: scene.iconAGroupRef,
+      iconBGroupRef: scene.iconBGroupRef,
       selectedIconColorRole: () => selectedIconColorRoleRef.current,
-      sceneRef,
-      cameraRef,
-      selectionRaycasterRef,
-      selectionPointerRef,
+      sceneRef: scene.sceneRef,
+      cameraRef: scene.cameraRef,
+      selectionRaycasterRef: scene.selectionRaycasterRef,
+      selectionPointerRef: scene.selectionPointerRef,
       onSelectLayer: (layerId) => onSelectLayerRef.current?.(layerId),
       onDeselectLayers: () => onDeselectLayersRef.current?.(),
-      requestRender: () => requestRenderRef.current(),
+      requestRender: () => scene.requestRenderRef.current(),
     })
+
     const unbindSceneResize = bindSvgSceneResize({
       container,
-      cameraRef,
-      rendererRef,
-      currentZoomRef,
-      requestRender: () => requestRenderRef.current(),
+      cameraRef: scene.cameraRef,
+      rendererRef: scene.rendererRef,
+      currentZoomRef: scene.currentZoomRef,
+      requestRender: () => scene.requestRenderRef.current(),
     })
 
     return () => {
+      canvas.removeEventListener("webglcontextlost", handleContextLost)
+      canvas.removeEventListener("webglcontextrestored", handleContextRestored)
       unbindSceneResize()
       unbindCanvasPointerInteractions()
       disposeSvgSceneResources({
-        refs: {
-          transformGizmoGroupRef,
-          rotationDragOverlayRef,
-          transformGizmoHitObjectsRef,
-        },
+        refs: scene,
         renderer,
         studioEnvironment,
       })
       cancelViewNudgeRef.current()
-      if (resetViewFrameRef.current !== null) {
-        cancelAnimationFrame(resetViewFrameRef.current)
-        resetViewFrameRef.current = null
+      if (scene.resetViewFrameRef.current !== null) {
+        cancelAnimationFrame(scene.resetViewFrameRef.current)
+        scene.resetViewFrameRef.current = null
       }
     }
   }, [
-    ambientLightRef,
-    animationStartRef,
-    applyViewRotationDeltaRef,
-    beginViewDragRef,
+    scene,
+    sceneGeneration,
+    viewInertiaEnabledRef,
+    hitTransformGizmoRef,
+    beginTransformScaleRef,
     beginTransformMoveRef,
     beginTransformRotateRef,
-    beginTransformScaleRef,
-    cameraRef,
-    canvasRef,
-    cancelViewNudgeRef,
-    centerMarkerRef,
-    clipPlaneARef,
-    clipPlaneBRef,
-    containerRef,
-    currentZoomRef,
-    hasViewDragMovedRef,
-    hitTransformGizmoRef,
-    iconAGroupRef,
-    iconBGroupRef,
-    isDraggingRef,
-    isInertiaActiveRef,
-    keyLightRef,
-    onZoomChangeRef,
-    onDeselectLayersRef,
-    onSelectLayerRef,
-    pointerStartPositionRef,
-    pivotGroupRef,
-    previousPointerPositionRef,
-    rendererRef,
-    requestRenderRef,
-    resetViewFrameRef,
-    rimLightRef,
-    rotationDragOverlayRef,
-    rotationVelocityRef,
-    sceneRef,
-    selectionRaycasterRef,
-    selectionPointerRef,
     setTransformGizmoHighlightRef,
-    softboxLightRef,
-    targetZoomRef,
-    transformGizmoGroupRef,
-    transformGizmoHitObjectsRef,
-    viewInertiaEnabledRef,
+    beginViewDragRef,
+    applyViewRotationDeltaRef,
+    cancelViewNudgeRef,
+    onZoomChangeRef,
+    selectedIconColorRoleRef,
+    onSelectLayerRef,
+    onDeselectLayersRef,
+    onSceneErrorRef,
+    onContextLostRef,
+    onContextRestoredRef,
   ])
 }

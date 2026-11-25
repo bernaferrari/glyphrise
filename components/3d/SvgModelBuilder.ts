@@ -23,10 +23,12 @@ import {
   collectRoofRidgeHeights,
   computeShapeMedialRoof,
   createSvgShapeGeometry,
+  extractShapeMedialRoofContours,
   medialRoofPitchFromHeights,
   type MedialRoofPitch,
 } from "./SvgShapeGeometry"
 import type { SkeletonRoofResult } from "./StraightSkeleton"
+import type { SkeletonRoofInput } from "./StraightSkeletonClient"
 import {
   parseSvgShapes,
   type ParsedSvgPath,
@@ -41,6 +43,52 @@ const isGlyphriseSlashPath = (path: ParsedSvgPath) =>
       | { getAttribute?: (name: string) => string | null }
       | undefined
   )?.getAttribute?.("data-glyphrise-slash") === "true"
+
+/**
+ * Extracts the welded shape contours that need straight-skeleton roofs for a
+ * carved finish so they can be precomputed off the main thread before mesh
+ * construction runs.
+ */
+export const collectMedialRoofContoursForSvg = ({
+  svgContent,
+  isIconA,
+  props,
+}: {
+  svgContent: string
+  isIconA: boolean
+  props: SvgCanvasProps
+}): SkeletonRoofInput[] => {
+  if (!svgContent) return []
+  const baseExtrude = svgExtrudeBaseSettings(props)
+  if (!baseExtrude.crownEnabled || baseExtrude.crownMode !== "medial") return []
+  let parsedSvg: ParsedSvgShapes
+  try {
+    parsedSvg = parseSvgShapes(svgContent)
+  } catch {
+    return []
+  }
+  const overrides = isIconA ? props.pathOverridesA : props.pathOverridesB
+  const overrideByLayerId = new Map(
+    (overrides ?? []).map((override) => [override.id, override])
+  )
+  const collected: THREE.Shape[] = []
+  parsedSvg.paths.forEach((path, pathIndex) => {
+    if (isGlyphriseSlashPath(path)) return
+    parsedSvg.shapesByPath[pathIndex].forEach((shape, shapeIndex) => {
+      const override = overrideByLayerId.get(`${pathIndex}:${shapeIndex}`)
+      if (override && !override.visible) return
+      collected.push(shape)
+    })
+  })
+  if (collected.length === 0) return []
+  const welded =
+    collected.length > 1 ? unionOverlappingSvgShapes(collected) : collected
+  return welded
+    .map((shape) =>
+      extractShapeMedialRoofContours(shape, baseExtrude.curveSegments)
+    )
+    .filter((input): input is SkeletonRoofInput => input !== null)
+}
 
 export const buildSvgIconGroup = ({
   svgContent,

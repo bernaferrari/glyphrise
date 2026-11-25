@@ -2,10 +2,7 @@
 
 import { useEffect, useRef, type MutableRefObject } from "react"
 import * as THREE from "three"
-import {
-  OrientationGizmoRefs,
-  updateOrientationGizmo,
-} from "./OrientationGizmo"
+import { updateOrientationGizmo } from "./OrientationGizmo"
 import { getVisibleIconCenter } from "./SvgGeometryAnalysis"
 import {
   applySvgPivotTransform,
@@ -27,41 +24,19 @@ import { framedCameraDistance } from "./SvgSceneUtils"
 import { applySvgTransitionState } from "./SvgTransitionState"
 import { prepareSvgScene } from "./SvgSceneWarmup"
 import type { SvgCanvasLiveRenderProps } from "./useSvgCanvasLiveRefs"
-import type { ExportRenderOptions } from "./SvgTypes"
 import type { SvgResetTransform } from "./SvgViewReset"
-import type { ExportRenderSnapshot } from "./useSvgCanvasSceneRefs"
-
-type NullableRef<T> = MutableRefObject<T | null>
+import type { SvgSceneRefs } from "./useSvgCanvasSceneRefs"
 
 type UseSvgRenderLoopOptions = {
+  scene: SvgSceneRefs
   exportCaptureRef: MutableRefObject<{
     onFrame: () => void
     onCancel: () => void
   } | null>
-  sceneRef: NullableRef<THREE.Scene>
-  rendererRef: NullableRef<THREE.WebGLRenderer>
-  cameraRef: NullableRef<THREE.PerspectiveCamera>
   liveRenderPropsRef: MutableRefObject<SvgCanvasLiveRenderProps>
   resetTransformRef: MutableRefObject<SvgResetTransform | null>
-  isInertiaActiveRef: MutableRefObject<boolean>
-  rotationVelocityRef: MutableRefObject<RotationVelocity>
   applyViewRotationDelta: (delta: RotationVelocity) => void
   finishViewRotation: () => void
-  pivotGroupRef: NullableRef<THREE.Group>
-  iconAGroupRef: NullableRef<THREE.Group>
-  iconBGroupRef: NullableRef<THREE.Group>
-  currentZoomRef: MutableRefObject<number>
-  targetZoomRef: MutableRefObject<number>
-  orientationGizmoRefs: OrientationGizmoRefs
-  clipPlaneARef: NullableRef<THREE.Plane>
-  clipPlaneBRef: NullableRef<THREE.Plane>
-  centerMarkerRef: NullableRef<THREE.Group>
-  transformGizmoGroupRef: NullableRef<THREE.Group>
-  exportRenderOptionsRef: MutableRefObject<ExportRenderOptions | null>
-  exportRenderSnapshotRef: MutableRefObject<ExportRenderSnapshot | null>
-  requestRenderRef: MutableRefObject<() => void>
-  renderFrameRef: MutableRefObject<() => void>
-  isDraggingRef: MutableRefObject<boolean>
   updateTransformGizmo: (
     center: THREE.Vector3 | null,
     camera: THREE.PerspectiveCamera
@@ -69,31 +44,12 @@ type UseSvgRenderLoopOptions = {
 }
 
 export function useSvgRenderLoop({
+  scene: sceneRefs,
   exportCaptureRef,
-  sceneRef,
-  rendererRef,
-  cameraRef,
   liveRenderPropsRef,
   resetTransformRef,
-  isInertiaActiveRef,
-  rotationVelocityRef,
   applyViewRotationDelta,
   finishViewRotation,
-  pivotGroupRef,
-  iconAGroupRef,
-  iconBGroupRef,
-  currentZoomRef,
-  targetZoomRef,
-  orientationGizmoRefs,
-  clipPlaneARef,
-  clipPlaneBRef,
-  centerMarkerRef,
-  transformGizmoGroupRef,
-  exportRenderOptionsRef,
-  exportRenderSnapshotRef,
-  requestRenderRef,
-  renderFrameRef,
-  isDraggingRef,
   updateTransformGizmo,
 }: UseSvgRenderLoopOptions) {
   const applyViewRotationDeltaRef = useRef(applyViewRotationDelta)
@@ -134,32 +90,33 @@ export function useSvgRenderLoop({
       animFrameId = null
       if (disposed || document.hidden) return
 
-      const scene = sceneRef.current
-      const renderer = rendererRef.current
-      const camera = cameraRef.current
+      const scene = sceneRefs.sceneRef.current
+      const renderer = sceneRefs.rendererRef.current
+      const camera = sceneRefs.cameraRef.current
 
       if (!scene || !renderer || !camera) {
-        scheduleFrame()
         return
       }
 
-      const exportRenderOptions = exportRenderOptionsRef.current
-      const exportView = exportRenderSnapshotRef.current
+      const exportRenderOptions = sceneRefs.exportRenderOptionsRef.current
+      const exportView = sceneRefs.exportRenderSnapshotRef.current
       const liveProps =
         resetTransformRef.current && !exportRenderOptions
           ? { ...liveRenderPropsRef.current, ...resetTransformRef.current }
           : liveRenderPropsRef.current
       const progress = liveProps.transitionProgress
 
-      if (isInertiaActiveRef.current && !exportRenderOptions) {
-        applyViewRotationDeltaRef.current(rotationVelocityRef.current)
-        const inertia = advanceInertiaVelocity(rotationVelocityRef.current)
-        rotationVelocityRef.current = inertia.velocity
-        isInertiaActiveRef.current = inertia.active
+      if (sceneRefs.isInertiaActiveRef.current && !exportRenderOptions) {
+        applyViewRotationDeltaRef.current(sceneRefs.rotationVelocityRef.current)
+        const inertia = advanceInertiaVelocity(
+          sceneRefs.rotationVelocityRef.current
+        )
+        sceneRefs.rotationVelocityRef.current = inertia.velocity
+        sceneRefs.isInertiaActiveRef.current = inertia.active
       }
       if (
-        !isDraggingRef.current &&
-        !isInertiaActiveRef.current &&
+        !sceneRefs.isDraggingRef.current &&
+        !sceneRefs.isInertiaActiveRef.current &&
         !exportRenderOptions
       ) {
         finishViewRotationRef.current()
@@ -169,25 +126,26 @@ export function useSvgRenderLoop({
         liveProps.rotationOffset
       )
 
-      if (pivotGroupRef.current) {
+      if (sceneRefs.pivotGroupRef.current) {
         applySvgPivotTransform({
-          pivot: pivotGroupRef.current,
-          iconA: iconAGroupRef.current,
-          iconB: iconBGroupRef.current,
+          pivot: sceneRefs.pivotGroupRef.current,
+          iconA: sceneRefs.iconAGroupRef.current,
+          iconB: sceneRefs.iconBGroupRef.current,
           liveProps,
           displayRotation,
         })
       }
 
       if (!exportRenderOptions) {
-        currentZoomRef.current +=
-          (targetZoomRef.current - currentZoomRef.current) * ZOOM_DAMPING
+        sceneRefs.currentZoomRef.current +=
+          (sceneRefs.targetZoomRef.current - sceneRefs.currentZoomRef.current) *
+          ZOOM_DAMPING
       }
       // Artwork rotation is shared by canvas, properties, and exports.
       // Only the preview zoom is held steady during encoding.
       const distance =
         framedCameraDistance(camera) /
-        (exportView?.zoom ?? currentZoomRef.current)
+        (exportView?.zoom ?? sceneRefs.currentZoomRef.current)
       camera.rotation.set(0, 0, 0)
       camera.position.set(0, 0, distance)
       camera.updateMatrixWorld()
@@ -203,39 +161,48 @@ export function useSvgRenderLoop({
         .copy(camera.quaternion)
         .invert()
         .multiply(artworkOrientation)
-      updateOrientationGizmo(orientationGizmoRefs, gizmoOrientation)
+      updateOrientationGizmo(sceneRefs.orientationGizmoRefs, gizmoOrientation)
 
       const { isCrossfade } = applySvgTransitionState({
         progress,
         transitionType: liveProps.transitionType,
         wipeDirection: liveProps.wipeDirection,
-        iconA: iconAGroupRef.current,
-        iconB: iconBGroupRef.current,
-        pivot: pivotGroupRef.current,
-        clipPlaneA: clipPlaneARef.current,
-        clipPlaneB: clipPlaneBRef.current,
+        iconA: sceneRefs.iconAGroupRef.current,
+        iconB: sceneRefs.iconBGroupRef.current,
+        pivot: sceneRefs.pivotGroupRef.current,
+        clipPlaneA: sceneRefs.clipPlaneARef.current,
+        clipPlaneB: sceneRefs.clipPlaneBRef.current,
       })
 
       const shouldUpdateCenterTools = Boolean(
         liveProps.showCenterPoint || liveProps.showTransformGizmo
       )
       updateLayerSelectionOutline({
-        groups: [iconAGroupRef.current, iconBGroupRef.current],
+        groups: [
+          sceneRefs.iconAGroupRef.current,
+          sceneRefs.iconBGroupRef.current,
+        ],
         selectedLayerId:
           exportRenderOptions || !liveProps.showSelectionOutline
             ? undefined
             : liveProps.selectedLayerId,
       })
       const visibleCenter = shouldUpdateCenterTools
-        ? getVisibleIconCenter([iconAGroupRef.current, iconBGroupRef.current])
+        ? getVisibleIconCenter([
+            sceneRefs.iconAGroupRef.current,
+            sceneRefs.iconBGroupRef.current,
+          ])
         : null
 
       updateCenterMarker({
-        marker: centerMarkerRef.current,
-        pivot: pivotGroupRef.current,
+        marker: sceneRefs.centerMarkerRef.current,
+        pivot: sceneRefs.pivotGroupRef.current,
         visibleCenter,
         showCenterPoint: liveProps.showCenterPoint,
-        iconGroups: [iconAGroupRef.current, iconBGroupRef.current],
+        iconGroups: [
+          sceneRefs.iconAGroupRef.current,
+          sceneRefs.iconBGroupRef.current,
+        ],
       })
       updateTransformGizmoRef.current(visibleCenter, camera)
 
@@ -243,7 +210,10 @@ export function useSvgRenderLoop({
         renderer,
         scene,
         camera,
-        groups: [iconAGroupRef.current, iconBGroupRef.current],
+        groups: [
+          sceneRefs.iconAGroupRef.current,
+          sceneRefs.iconBGroupRef.current,
+        ],
       })
 
       renderSvgScene({
@@ -251,10 +221,10 @@ export function useSvgRenderLoop({
         scene,
         renderer,
         camera,
-        iconA: iconAGroupRef.current,
-        iconB: iconBGroupRef.current,
-        marker: centerMarkerRef.current,
-        transformGizmo: transformGizmoGroupRef.current,
+        iconA: sceneRefs.iconAGroupRef.current,
+        iconB: sceneRefs.iconBGroupRef.current,
+        marker: sceneRefs.centerMarkerRef.current,
+        transformGizmo: sceneRefs.transformGizmoGroupRef.current,
         showOverlays: !exportRenderOptions,
       })
       // Copy pixels before the browser clears the WebGL drawing buffer.
@@ -264,9 +234,10 @@ export function useSvgRenderLoop({
       const shouldRenderContinuously = shouldContinueSvgRenderLoop({
         isPlaying: liveProps.isPlaying,
         isExporting: Boolean(exportRenderOptions),
-        isDragging: isDraggingRef.current,
-        isInertiaActive: isInertiaActiveRef.current,
-        zoomDelta: targetZoomRef.current - currentZoomRef.current,
+        isDragging: sceneRefs.isDraggingRef.current,
+        isInertiaActive: sceneRefs.isInertiaActiveRef.current,
+        zoomDelta:
+          sceneRefs.targetZoomRef.current - sceneRefs.currentZoomRef.current,
       })
       if (shouldRenderContinuously) scheduleFrame()
     }
@@ -282,8 +253,8 @@ export function useSvgRenderLoop({
     }
 
     document.addEventListener("visibilitychange", handleVisibilityChange)
-    requestRenderRef.current = scheduleFrame
-    renderFrameRef.current = () => {
+    sceneRefs.requestRenderRef.current = scheduleFrame
+    sceneRefs.renderFrameRef.current = () => {
       if (animFrameId !== null) cancelAnimationFrame(animFrameId)
       renderLoop()
     }
@@ -294,34 +265,10 @@ export function useSvgRenderLoop({
       exportCaptureRef.current?.onCancel()
       exportCaptureRef.current = null
       document.removeEventListener("visibilitychange", handleVisibilityChange)
-      requestRenderRef.current = () => undefined
-      renderFrameRef.current = () => undefined
+      sceneRefs.requestRenderRef.current = () => undefined
+      sceneRefs.renderFrameRef.current = () => undefined
       if (animFrameId !== null) cancelAnimationFrame(animFrameId)
       animFrameId = null
     }
-  }, [
-    exportCaptureRef,
-    cameraRef,
-    centerMarkerRef,
-    clipPlaneARef,
-    clipPlaneBRef,
-    currentZoomRef,
-    iconAGroupRef,
-    iconBGroupRef,
-    isInertiaActiveRef,
-    liveRenderPropsRef,
-    resetTransformRef,
-    orientationGizmoRefs,
-    pivotGroupRef,
-    rendererRef,
-    rotationVelocityRef,
-    sceneRef,
-    targetZoomRef,
-    transformGizmoGroupRef,
-    exportRenderOptionsRef,
-    exportRenderSnapshotRef,
-    requestRenderRef,
-    renderFrameRef,
-    isDraggingRef,
-  ])
+  }, [sceneRefs, exportCaptureRef, liveRenderPropsRef, resetTransformRef])
 }

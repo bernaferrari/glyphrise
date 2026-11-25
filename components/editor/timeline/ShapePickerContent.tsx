@@ -15,6 +15,7 @@ import {
 } from "../IconLibrary"
 import type { MaterialWipeIconPair } from "../MaterialWipePairs"
 import type { ShapeStop } from "../TimelineModel"
+import { stripSvgPreviewIds } from "../../3d/SvgText"
 import { MaterialSymbolGrid } from "./MaterialSymbolGrid"
 import { ShapePresetGrid } from "./ShapePresetGrid"
 import {
@@ -35,6 +36,7 @@ function ShapePickerDialog({
   visibleShapeOptions,
   recentMaterialSymbols,
   filteredMaterialSymbols,
+  materialSymbolCount = 0,
   filteredWipePairs,
   normalizedShapeQuery,
   shapeSearchQuery,
@@ -62,6 +64,7 @@ function ShapePickerDialog({
   visibleShapeOptions: ShapeOption[]
   recentMaterialSymbols: string[]
   filteredMaterialSymbols: string[]
+  materialSymbolCount?: number
   filteredWipePairs: MaterialWipeIconPair[]
   normalizedShapeQuery: string
   shapeSearchQuery: string
@@ -129,7 +132,9 @@ function ShapePickerDialog({
                 aria-hidden="true"
                 className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-(--element-color) [&_svg]:size-4 [&_svg]:fill-current [&_svg]:stroke-current"
                 style={{ "--element-color": stop.color } as React.CSSProperties}
-                dangerouslySetInnerHTML={{ __html: stop.svgContent }}
+                dangerouslySetInnerHTML={{
+                  __html: stripSvgPreviewIds(stop.svgContent),
+                }}
               />
             )}
             <DialogTitle truncate={true} variant="editor" className="min-w-0">
@@ -181,6 +186,7 @@ function ShapePickerDialog({
                       ? "wipe"
                       : "symbols"
                 }
+                symbolCount={materialSymbolCount}
                 stop={stop}
                 materialSymbolClass={materialSymbolClass}
                 symbolStyle={symbolStyle}

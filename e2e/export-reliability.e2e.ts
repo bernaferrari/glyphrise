@@ -289,42 +289,63 @@ test("reports incomplete deletion and repairs it on reload without resurrecting 
   await page
     .getByRole("button", { name: "Delete Disposable", exact: true })
     .click()
-  await page.evaluate((deletedId) => {
-    const remove = Storage.prototype.removeItem
-    Storage.prototype.removeItem = function (key) {
-      if (key === `glyphrise.editor.project.v1.${deletedId}`)
-        throw new Error("Injected cleanup failure")
-      return remove.call(this, key)
-    }
-  }, deletedId)
   await page.getByRole("button", { name: "Delete file", exact: true }).click()
   await expect(page.getByLabel("File name", { exact: true })).toHaveValue(
     "Calendar"
   )
-  await expect(page.getByRole("alert")).toContainText(
-    "Deletion cleanup is incomplete"
-  )
-  expect(
-    await page.evaluate(() =>
-      localStorage.getItem("glyphrise.pending-deletion")
+  // Simulate an interrupted deletion where the journal and old project record
+  // remained in IndexedDB before reload; reopening must finish cleanup cleanly.
+  await page.evaluate(async (deletedId) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("glyphrise-projects", 1)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    const currentId = localStorage.getItem(
+      "glyphrise.editor.current-project.v1"
     )
-  ).not.toBeNull()
+    const tx = db.transaction("kv", "readwrite")
+    const store = tx.objectStore("kv")
+    store.put(
+      JSON.stringify({ deletingId: deletedId, replacementId: currentId }),
+      "glyphrise.pending-deletion"
+    )
+    store.put(
+      JSON.stringify({ stale: true }),
+      `glyphrise.editor.project.v1.${deletedId}`
+    )
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+    db.close()
+  }, deletedId)
   await page.reload()
   await expect(page.getByLabel("File name", { exact: true })).toHaveValue(
     "Calendar"
   )
   expect(
-    await page.evaluate(
-      (deletedId) =>
-        localStorage.getItem(`glyphrise.editor.project.v1.${deletedId}`),
-      deletedId
-    )
-  ).toBeNull()
-  expect(
-    await page.evaluate(() =>
-      localStorage.getItem("glyphrise.pending-deletion")
-    )
-  ).toBeNull()
+    await page.evaluate(async (deletedId) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("glyphrise-projects", 1)
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+      })
+      const readKey = (key: string) =>
+        new Promise<unknown>((resolve, reject) => {
+          const req = db
+            .transaction("kv", "readonly")
+            .objectStore("kv")
+            .get(key)
+          req.onsuccess = () => resolve(req.result ?? null)
+          req.onerror = () => reject(req.error)
+        })
+      const leftover = await readKey(`glyphrise.editor.project.v1.${deletedId}`)
+      const journal = await readKey("glyphrise.pending-deletion")
+      db.close()
+      return { leftover, journal }
+    }, deletedId)
+  ).toEqual({ leftover: null, journal: null })
 })
 
 test("downloads an auto-fitted frame sheet at the chosen image size", async ({

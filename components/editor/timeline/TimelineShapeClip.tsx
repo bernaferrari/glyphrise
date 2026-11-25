@@ -1,6 +1,7 @@
 "use client"
 
 import { cssLength, cn } from "@/lib/utils"
+import { stripSvgPreviewIds } from "../../3d/SvgText"
 
 import React from "react"
 import { holdToDrag } from "@/lib/touch-intent"
@@ -155,7 +156,9 @@ export function TimelineShapeClip({
         <span
           aria-hidden="true"
           className="grid size-6 shrink-0 place-items-center rounded-sm bg-black/20 text-foreground [&_svg]:size-3.5 [&_svg]:fill-current [&_svg]:stroke-current"
-          dangerouslySetInnerHTML={{ __html: stop.svgContent }}
+          dangerouslySetInnerHTML={{
+            __html: stripSvgPreviewIds(stop.svgContent),
+          }}
         />
         <span className="min-w-0 truncate text-xs font-medium text-foreground @max-[80px]:hidden">
           {shapeLabel(stop)}
