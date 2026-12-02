@@ -24,26 +24,16 @@ export const animateSvgViewReset = ({
   viewNudgeFrameRef,
   isInertiaActiveRef,
   rotationVelocityRef,
-  currentZoomRef,
-  targetZoomRef,
-  animationStartRef,
-  onZoomChange,
   requestRender,
   artworkTransform,
-  resetArtwork = true,
   onArtworkTransform,
 }: {
   resetViewFrameRef: React.MutableRefObject<number | null>
   viewNudgeFrameRef: React.MutableRefObject<number | null>
   isInertiaActiveRef: React.MutableRefObject<boolean>
   rotationVelocityRef: React.MutableRefObject<{ x: number; y: number }>
-  currentZoomRef: React.MutableRefObject<number>
-  targetZoomRef: React.MutableRefObject<number>
-  animationStartRef: React.MutableRefObject<number>
-  onZoomChange?: (zoom: number) => void
   requestRender: () => void
   artworkTransform: SvgResetTransform
-  resetArtwork?: boolean
   onArtworkTransform: (transform: SvgResetTransform | null) => void
 }) => {
   if (resetViewFrameRef.current !== null) {
@@ -58,7 +48,6 @@ export const animateSvgViewReset = ({
   isInertiaActiveRef.current = false
   rotationVelocityRef.current = { x: 0, y: 0 }
 
-  const startZoom = currentZoomRef.current
   const startArtwork: SvgResetTransform = {
     rotationOffset: { ...artworkTransform.rotationOffset },
     moveOffset: { ...artworkTransform.moveOffset },
@@ -67,21 +56,16 @@ export const animateSvgViewReset = ({
   }
   // The document commits the reset once; preserve the displayed pose while
   // the tween brings every artwork transform to its target.
-  onArtworkTransform(resetArtwork ? startArtwork : null)
+  onArtworkTransform(startArtwork)
   const duration = 220
   const startTime = performance.now()
-
-  targetZoomRef.current = 1.0
-  animationStartRef.current = performance.now()
-  onZoomChange?.(1.0)
 
   const tick = (now: number) => {
     const t = Math.max(0, Math.min(1, (now - startTime) / duration))
     const eased = easeOutCubic(t)
 
-    currentZoomRef.current = startZoom + (1 - startZoom) * eased
     onArtworkTransform(
-      !resetArtwork || t === 1
+      t === 1
         ? null
         : {
             rotationOffset: towards(startArtwork.rotationOffset, 0, eased),
@@ -99,7 +83,6 @@ export const animateSvgViewReset = ({
     }
 
     resetViewFrameRef.current = null
-    currentZoomRef.current = 1.0
   }
 
   resetViewFrameRef.current = requestAnimationFrame(tick)

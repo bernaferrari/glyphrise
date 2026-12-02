@@ -102,10 +102,11 @@ export function createMotionEditActions({
     },
     updateQuality: (value: number) =>
       store.patch(editQuality(store.get(), value, currentTime)),
-    resetView: () => {
-      canvas3DRef.current?.resetRotation()
+    resetZoom: () => canvas3DRef.current?.resetViewport("zoom"),
+    resetArtwork: () => {
       // The sampled playback pose is not an authored edit.
       if (isPlaying) return
+      canvas3DRef.current?.resetViewport("artwork")
       if (Object.values(activeRotationOffset).some((value) => value !== 0))
         handleViewRotationSet({ x: 0, y: 0, z: 0 })
       if (Object.values(activeMoveOffset).some((value) => value !== 0))

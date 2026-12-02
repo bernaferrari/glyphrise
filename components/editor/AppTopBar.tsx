@@ -82,12 +82,7 @@ function ProjectMenu({
       <DropdownMenuTrigger
         aria-label="Open file menu"
         title="Files"
-        render={
-          <button
-            type="button"
-            className="flex h-8 shrink-0 items-center gap-1 rounded-md pr-1.5 pl-1 text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-muted data-popup-open:text-foreground"
-          />
-        }
+        render={<Button variant="ghost" size="sm" />}
       >
         <span
           aria-hidden="true"
@@ -111,7 +106,7 @@ function ProjectMenu({
             {statusText}
           </div>
           <p className="mt-1 text-xs leading-4 text-muted-foreground">
-            {projectStatus === "error"
+            {projectStatus !== "saved"
               ? projectStatusMessage
               : "Saved in this browser. Download a copy to back it up or move it to another device."}
           </p>

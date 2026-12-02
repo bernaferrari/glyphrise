@@ -45,7 +45,7 @@ function setup(
     setPreviewRotationOffset: vi.fn(),
     setIsScaleLocked: vi.fn(),
     canvas3DRef: {
-      current: { resetRotation: vi.fn() } as unknown as SvgCanvasRef,
+      current: { resetViewport: vi.fn() } as unknown as SvgCanvasRef,
     },
     ...overrides,
   }
@@ -53,7 +53,7 @@ function setup(
   return { store, initial, options, controls }
 }
 
-describe("Reset view scale", () => {
+describe("Viewport reset controls", () => {
   it("does not author transforms during playback", () => {
     const { store, initial, options, controls } = setup(
       { objectScaleAxes: { x: 2, y: 1, z: 0.5 } },
@@ -64,8 +64,10 @@ describe("Reset view scale", () => {
         activeObjectScale: 2,
       }
     )
-    controls.resetView()
-    expect(options.canvas3DRef.current?.resetRotation).toHaveBeenCalledOnce()
+    controls.resetZoom()
+    expect(options.canvas3DRef.current?.resetViewport).toHaveBeenCalledWith(
+      "zoom"
+    )
     expect(store.get()).toBe(initial)
   })
 
@@ -74,7 +76,7 @@ describe("Reset view scale", () => {
       { objectScale: 2, tracks: [scaleTrack({ defaultValue: 2 })] },
       { activeObjectScale: 2 }
     )
-    controls.resetView()
+    controls.resetArtwork()
     expect(store.get().objectScale).toBe(1)
     expect(store.get().tracks).toEqual([
       expect.objectContaining({ defaultValue: 1, keyframes: [] }),
@@ -86,7 +88,7 @@ describe("Reset view scale", () => {
     const { store, initial, controls } = setup({
       objectScaleAxes: { x: 0.1, y: 2, z: 0.6 },
     })
-    controls.resetView()
+    controls.resetArtwork()
     expect(store.get().objectScaleAxes).toEqual({ x: 1, y: 1, z: 1 })
     expect(store.get().tracks).toBe(initial.tracks)
   })
@@ -106,7 +108,7 @@ describe("Reset view scale", () => {
       },
       { activeObjectScale: 2 }
     )
-    controls.resetView()
+    controls.resetArtwork()
     expect(store.get().tracks[0].keyframes).toEqual([
       expect.objectContaining({ id: "start", time: 0, value: 2 }),
       expect.objectContaining({ time: 1.5, value: 1 }),
@@ -114,10 +116,15 @@ describe("Reset view scale", () => {
     ])
   })
 
-  it("leaves a neutral object unchanged when resetting only the camera", () => {
-    const { store, initial, options, controls } = setup()
-    controls.resetView()
-    expect(options.canvas3DRef.current?.resetRotation).toHaveBeenCalledOnce()
+  it("preserves authored transforms when resetting zoom while paused", () => {
+    const { store, initial, options, controls } = setup(
+      { rotationOffset: { x: 0, y: 45, z: 0 }, objectScale: 2 },
+      { activeRotationOffset: { x: 0, y: 45, z: 0 }, activeObjectScale: 2 }
+    )
+    controls.resetZoom()
+    expect(options.canvas3DRef.current?.resetViewport).toHaveBeenCalledWith(
+      "zoom"
+    )
     expect(store.get()).toBe(initial)
   })
 })

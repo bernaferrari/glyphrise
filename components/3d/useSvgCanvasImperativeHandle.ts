@@ -196,21 +196,22 @@ export function useSvgCanvasImperativeHandle({
     prepareExportRender,
     restorePreviewRender,
 
-    resetRotation() {
+    resetViewport(target) {
+      if (target === "zoom") {
+        scene.targetZoomRef.current = 1
+        props.onZoomChange?.(1)
+        scene.requestRenderRef.current()
+        return
+      }
       commitRotationEdit()
       animateSvgViewReset({
         resetViewFrameRef: scene.resetViewFrameRef,
         viewNudgeFrameRef,
         isInertiaActiveRef: scene.isInertiaActiveRef,
         rotationVelocityRef: scene.rotationVelocityRef,
-        currentZoomRef: scene.currentZoomRef,
-        targetZoomRef: scene.targetZoomRef,
-        animationStartRef: scene.animationStartRef,
-        onZoomChange: props.onZoomChange,
         requestRender: () => scene.requestRenderRef.current(),
         artworkTransform:
           resetTransformRef.current ?? liveRenderPropsRef.current,
-        resetArtwork: !liveRenderPropsRef.current.isPlaying,
         onArtworkTransform: (transform) => {
           resetTransformRef.current = transform
         },

@@ -14,9 +14,10 @@ const METADATA_KEYS = new Set([
 const isManagedProjectKey = (key: string) =>
   key.startsWith(PROJECT_KEY_PREFIX) || METADATA_KEYS.has(key)
 
-export type HydratedProjectStore = EditorProjectStore & {
-  /** Await all queued IndexedDB writes (useful for tests and shutdown). */
-  flush: () => Promise<void>
+type Operation<T> = (store: EditorProjectStore) => T
+
+export type HydratedProjectStore = Pick<EditorProjectStore, "getItem"> & {
+  transact: <T>(operation: Operation<T>) => Promise<T>
   /** Close and clear the IndexedDB connection (for tests). */
   close: () => void
   /** True when backed by IndexedDB rather than localStorage fallback. */
@@ -58,27 +59,55 @@ const readAllEntries = (db: IDBDatabase): Promise<Array<[string, string]>> =>
       reject(cursorRequest.error ?? new Error("Could not read IndexedDB."))
   })
 
-const writeEntry = (
-  db: IDBDatabase,
-  key: string,
-  value: string
-): Promise<void> =>
-  new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite")
-    tx.objectStore(STORE_NAME).put(value, key)
-    tx.oncomplete = () => resolve()
-    tx.onerror = () =>
-      reject(tx.error ?? new Error(`Could not write "${key}" to IndexedDB.`))
-  })
+function stagedStore(
+  read: (key: string) => string | null,
+  changes: Map<string, string | null>
+): EditorProjectStore {
+  return {
+    getItem: (key) => (changes.has(key) ? changes.get(key)! : read(key)),
+    setItem: (key, value) => {
+      changes.set(key, value)
+    },
+    removeItem: (key) => {
+      changes.set(key, null)
+    },
+  }
+}
 
-const deleteEntry = (db: IDBDatabase, key: string): Promise<void> =>
-  new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite")
-    tx.objectStore(STORE_NAME).delete(key)
-    tx.oncomplete = () => resolve()
-    tx.onerror = () =>
-      reject(tx.error ?? new Error(`Could not delete "${key}" from IndexedDB.`))
-  })
+function localProjectStore(storage: Storage): HydratedProjectStore {
+  return {
+    getItem: (key) => storage.getItem(key),
+    transact: async (operation) => {
+      const run = () => {
+        const changes = new Map<string, string | null>()
+        const result = operation(
+          stagedStore((key) => storage.getItem(key), changes)
+        )
+        const originals = new Map<string, string | null>()
+        try {
+          for (const [key, value] of changes) {
+            const original = storage.getItem(key)
+            if (value === null) storage.removeItem(key)
+            else storage.setItem(key, value)
+            originals.set(key, original)
+          }
+        } catch (error) {
+          for (const [key, value] of [...originals].reverse()) {
+            if (value === null) storage.removeItem(key)
+            else storage.setItem(key, value)
+          }
+          throw error
+        }
+        return result
+      }
+      return typeof window !== "undefined" && window.navigator.locks
+        ? window.navigator.locks.request(DB_NAME, run)
+        : run()
+    },
+    isIndexedDb: false,
+    close: () => undefined,
+  }
+}
 
 /**
  * Creates a synchronously readable `EditorProjectStore` backed by IndexedDB.
@@ -102,66 +131,12 @@ export async function createIndexedDbProjectStore(options?: {
         : null
 
   if (!idbFactory) {
-    if (legacyStorage) {
-      return {
-        getItem: (key) => legacyStorage.getItem(key),
-        setItem: (key, value) => legacyStorage.setItem(key, value),
-        removeItem: (key) => legacyStorage.removeItem(key),
-        flush: () => Promise.resolve(),
-        close: () => undefined,
-        isIndexedDb: false,
-      }
-    }
-    const memory = new Map<string, string>()
-    return {
-      getItem: (key) => memory.get(key) ?? null,
-      setItem: (key, value) => {
-        memory.set(key, value)
-      },
-      removeItem: (key) => {
-        memory.delete(key)
-      },
-      flush: () => Promise.resolve(),
-      close: () => undefined,
-      isIndexedDb: false,
-    }
+    if (!legacyStorage) throw new Error("Local project storage is unavailable.")
+    return localProjectStore(legacyStorage)
   }
 
   const db = await openProjectDb(idbFactory)
-  const cache = new Map<string, string>(await readAllEntries(db))
-
-  // Migrate any legacy project records from localStorage into IndexedDB and
-  // free the small localStorage quota once safely stored.
-  if (legacyStorage) {
-    const migratedProjectKeys: string[] = []
-    try {
-      for (let index = 0; index < legacyStorage.length; index += 1) {
-        const key = legacyStorage.key(index)
-        if (!key || !isManagedProjectKey(key)) continue
-        const raw = legacyStorage.getItem(key)
-        if (raw === null) continue
-        if (!cache.has(key) || key.startsWith(PROJECT_KEY_PREFIX)) {
-          cache.set(key, raw)
-          await writeEntry(db, key, raw)
-        }
-        if (key.startsWith(PROJECT_KEY_PREFIX)) {
-          migratedProjectKeys.push(key)
-        }
-      }
-      for (const key of migratedProjectKeys) {
-        legacyStorage.removeItem(key)
-      }
-    } catch {
-      // Migration is best-effort; existing cache entries remain usable.
-    }
-  }
-
-  let writeChain: Promise<void> = Promise.resolve()
-  const enqueue = (operation: () => Promise<void>) => {
-    writeChain = writeChain.then(operation, operation).catch((error) => {
-      console.error("IndexedDB project persistence error:", error)
-    })
-  }
+  let cache = new Map<string, string>(await readAllEntries(db))
 
   const mirrorMetadata = (key: string, value: string | null) => {
     if (!legacyStorage || !METADATA_KEYS.has(key)) return
@@ -173,31 +148,122 @@ export async function createIndexedDbProjectStore(options?: {
     }
   }
 
-  return {
+  const projectStore: HydratedProjectStore = {
     isIndexedDb: true,
     getItem: (key) => cache.get(key) ?? null,
-    setItem: (key, value) => {
-      cache.set(key, value)
-      mirrorMetadata(key, value)
-      enqueue(() => writeEntry(db, key, value))
-    },
-    removeItem: (key) => {
-      cache.delete(key)
-      mirrorMetadata(key, null)
-      enqueue(() => deleteEntry(db, key))
-    },
-    flush: () => writeChain,
+    transact: <T>(operation: Operation<T>) =>
+      new Promise<T>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite")
+        const table = tx.objectStore(STORE_NAME)
+        const changes = new Map<string, string | null>()
+        let base = cache
+        let result: T
+        let failure: unknown
+        const apply = () => {
+          try {
+            result = operation(
+              stagedStore((key) => base.get(key) ?? null, changes)
+            )
+            for (const [key, value] of changes) {
+              if (value === null) table.delete(key)
+              else table.put(value, key)
+            }
+          } catch (error) {
+            failure = error
+            tx.abort()
+          }
+        }
+        // Every library mutation updates its index. A matching index lets an
+        // ordinary autosave reuse SVGs already in memory. Otherwise read the
+        // current library while holding this transaction's write lock.
+        const indexKey = "glyphrise.editor.recent-projects.v1"
+        const index = table.get(indexKey)
+        index.onsuccess = () => {
+          base = cache
+          if (index.result === base.get(indexKey)) {
+            apply()
+            return
+          }
+          base = new Map()
+          const cursor = table.openCursor()
+          cursor.onsuccess = () => {
+            const entry = cursor.result
+            if (!entry) {
+              apply()
+              return
+            }
+            base.set(String(entry.key), entry.value)
+            entry.continue()
+          }
+        }
+        tx.oncomplete = () => {
+          for (const [key, value] of changes) {
+            if (value === null) base.delete(key)
+            else base.set(key, value)
+            mirrorMetadata(key, value)
+          }
+          cache = base
+          resolve(result)
+        }
+        tx.onabort = () =>
+          reject(
+            failure ??
+              tx.error ??
+              new Error("Local project save was interrupted.")
+          )
+      }),
     close: () => {
       db.close()
     },
   }
+  // Migrate legacy documents and their metadata together. Keep the original
+  // copy until the transaction commits, including when storage is full.
+  if (legacyStorage) {
+    const entries = new Map<string, string>()
+    for (let i = 0; i < legacyStorage.length; i++) {
+      const key = legacyStorage.key(i)
+      if (!key || !isManagedProjectKey(key)) continue
+      const value = legacyStorage.getItem(key)
+      if (
+        value !== null &&
+        (key.startsWith(PROJECT_KEY_PREFIX) || !cache.has(key))
+      )
+        entries.set(key, value)
+    }
+    if (entries.size) {
+      try {
+        await projectStore.transact((store) => {
+          for (const [key, value] of entries) {
+            if (!store.getItem(key)) store.setItem(key, value)
+          }
+        })
+      } catch (error) {
+        db.close()
+        throw error
+      }
+      for (const [key, value] of entries) {
+        if (
+          key.startsWith(PROJECT_KEY_PREFIX) &&
+          projectStore.getItem(key) === value &&
+          legacyStorage.getItem(key) === value
+        )
+          legacyStorage.removeItem(key)
+      }
+    }
+  }
+  return projectStore
 }
 
 let activeStore: HydratedProjectStore | null = null
 let hydrationPromise: Promise<HydratedProjectStore> | null = null
 
-export const getDefaultProjectStore = (): EditorProjectStore =>
+export const getDefaultProjectStore = (): Pick<EditorProjectStore, "getItem"> =>
   activeStore ?? window.localStorage
+
+export async function withProjectStorage<T>(operation: Operation<T>) {
+  const store = activeStore ?? (await hydrateProjectStorage())
+  return store.transact(operation)
+}
 
 export const hydrateProjectStorage = (): Promise<HydratedProjectStore> => {
   if (activeStore) return Promise.resolve(activeStore)
@@ -208,14 +274,7 @@ export const hydrateProjectStorage = (): Promise<HydratedProjectStore> => {
         return store
       })
       .catch(() => {
-        const fallback: HydratedProjectStore = {
-          getItem: (key) => window.localStorage.getItem(key),
-          setItem: (key, value) => window.localStorage.setItem(key, value),
-          removeItem: (key) => window.localStorage.removeItem(key),
-          flush: () => Promise.resolve(),
-          close: () => undefined,
-          isIndexedDb: false,
-        }
+        const fallback = localProjectStore(window.localStorage)
         activeStore = fallback
         return fallback
       })

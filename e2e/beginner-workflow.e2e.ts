@@ -40,7 +40,7 @@ test("Reset during playback keeps the animation running without changing the doc
     .getByRole("button", { name: "Align view to X axis", exact: true })
   await page.getByRole("button", { name: "Play", exact: true }).click()
   await expect(marker).not.toHaveAttribute("transform", "translate(62.0 40.0)")
-  await page.getByRole("button", { name: "Reset view", exact: true }).click()
+  await page.getByRole("button", { name: "Reset zoom", exact: true }).click()
   await expect(
     page.getByRole("button", { name: "Pause", exact: true })
   ).toBeVisible()

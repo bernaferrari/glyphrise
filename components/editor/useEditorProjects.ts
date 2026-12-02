@@ -7,6 +7,8 @@ import {
   createProjectMetadata,
   downloadProjectSnapshot,
   type EditorProjectMetadata,
+  type EditorProjectStore,
+  editorProjectStorageKey,
   listPersistedEditorProjects,
   MAX_PROJECT_FILE_BYTES,
   normalizeProjectName,
@@ -29,7 +31,7 @@ import {
 } from "./EditorProjectActivation"
 import { useEditorHistory } from "./useEditorHistory"
 import { createBlankEditorSnapshot } from "./EditorProjectModel"
-import { hydrateProjectStorage } from "./ProjectStorage"
+import { withProjectStorage } from "./ProjectStorage"
 import {
   createStarterEditorSnapshot,
   createImportedEditorSnapshot,
@@ -69,11 +71,10 @@ export function useEditorProjects({
   const [projectActionError, setProjectActionError] =
     useState<ProjectActionError | null>(null)
   const projectRef = useRef(project)
-  projectRef.current = project
+  const hasStoredProject = useRef(false)
   const blockedAutosaveIdsRef = useRef<string[]>([])
   const initialSnapshotRef = useRef(snapshot)
-  const snapshotRef = useRef(snapshot)
-  snapshotRef.current = snapshot
+
   const persistenceReadyRef = useRef(false)
   const skipNextPersistRef = useRef(false)
   const autosaveTimeoutRef = useRef<number | null>(null)
@@ -85,55 +86,70 @@ export function useEditorProjects({
     autosaveTimeoutRef.current = null
   }, [])
 
+  const assertCurrentRevision = useCallback((storage: EditorProjectStore) => {
+    if (!hasStoredProject.current) return
+    const current = projectRef.current
+    const saved = storage.getItem(editorProjectStorageKey(current.id))
+    if (!saved || JSON.parse(saved).project.updatedAt !== current.updatedAt)
+      throw new Error(
+        "This project changed in another tab. Download a copy of your edits before reloading."
+      )
+  }, [])
+
   const markSnapshotPersisted = useCallback(
     (
       persistedSnapshot: EditorSnapshot,
       persistedProject: EditorProjectMetadata
     ) => {
+      projectRef.current = persistedProject
+      hasStoredProject.current = true
+      persistenceReadyRef.current = true
+      setProject(persistedProject)
+      setRecentProjects(listPersistedEditorProjects())
+      if (store.get() !== persistedSnapshot) return false
       clearAutosaveTimeout()
       autosavePendingRef.current = false
-      snapshotRef.current = persistedSnapshot
-      projectRef.current = persistedProject
+      return true
     },
-    [clearAutosaveTimeout]
+    [store, clearAutosaveTimeout]
   )
 
-  const flushPendingAutosave = useCallback(
-    (force = false) => {
-      if (
-        (!force && !autosavePendingRef.current) ||
-        !persistenceReadyRef.current ||
-        typeof window === "undefined"
-      ) {
-        return
-      }
-
-      clearAutosaveTimeout()
-      try {
-        const latestSnapshot = snapshotRef.current
+  const flushPendingAutosave = useCallback(async () => {
+    if (!autosavePendingRef.current || !persistenceReadyRef.current) return
+    clearAutosaveTimeout()
+    const id = projectRef.current.id
+    try {
+      const result = await withProjectStorage((storage) => {
+        if (projectRef.current.id !== id || !autosavePendingRef.current)
+          return null
+        assertCurrentRevision(storage)
+        const latest = store.get()
         const flushed = flushAutosaveIfAllowed(
-          latestSnapshot,
+          latest,
           projectRef.current,
-          blockedAutosaveIdsRef.current
+          blockedAutosaveIdsRef.current,
+          storage
         )
-        if (!flushed.wrote) return
-        const persistedProject = flushed.project
-        markSnapshotPersisted(latestSnapshot, persistedProject)
-        setProject(persistedProject)
-        setRecentProjects(listPersistedEditorProjects())
+        return flushed.wrote ? { latest, project: flushed.project } : null
+      })
+      if (result && markSnapshotPersisted(result.latest, result.project)) {
         setProjectStatus("saved")
         setProjectStatusMessage("All changes saved locally.")
-      } catch (error) {
-        setProjectStatus("error")
-        setProjectStatusMessage(
-          error instanceof Error
-            ? `Autosave failed: ${error.message}`
-            : "Autosave failed. Download a copy to keep a backup."
-        )
       }
-    },
-    [clearAutosaveTimeout, markSnapshotPersisted]
-  )
+    } catch (error) {
+      setProjectStatus("error")
+      setProjectStatusMessage(
+        error instanceof Error
+          ? `Autosave failed: ${error.message}`
+          : "Autosave failed. Download a copy to keep a backup."
+      )
+    }
+  }, [
+    store,
+    assertCurrentRevision,
+    clearAutosaveTimeout,
+    markSnapshotPersisted,
+  ])
 
   const restoreSnapshot = (nextSnapshot: EditorSnapshot) => {
     onRestore(nextSnapshot)
@@ -148,31 +164,38 @@ export function useEditorProjects({
     onRestore: restoreSnapshot,
   })
 
-  const persistCurrentProjectNow = () => {
-    const latestSnapshot = snapshotRef.current
-    const persistedProject = writePersistedEditorDocument(
-      latestSnapshot,
-      projectRef.current
-    )
-    markSnapshotPersisted(latestSnapshot, persistedProject)
-    setProject(persistedProject)
-    setRecentProjects(listPersistedEditorProjects())
-    return persistedProject
-  }
-
-  const openProjects = () => {
-    const repaired = repairPendingProjectDeletion()
-    if (repaired) setProjectActionError(null)
-    try {
-      persistCurrentProjectNow()
+  const persistCurrentProjectNow = async () => {
+    const result = await withProjectStorage((storage) => {
+      if (hasStoredProject.current && !autosavePendingRef.current) return null
+      assertCurrentRevision(storage)
+      const latest = store.get()
+      return {
+        latest,
+        project: writePersistedEditorDocument(
+          latest,
+          projectRef.current,
+          storage
+        ),
+      }
+    })
+    if (result && markSnapshotPersisted(result.latest, result.project)) {
       setProjectStatus("saved")
       setProjectStatusMessage("All changes saved locally.")
+    }
+  }
+
+  const openProjects = async () => {
+    let repaired = true
+    try {
+      await persistCurrentProjectNow()
+      repaired = await withProjectStorage(repairPendingProjectDeletion)
+      if (repaired) setProjectActionError(null)
     } catch (error) {
       setProjectStatus("error")
       setProjectStatusMessage(
         error instanceof Error
-          ? `Autosave failed: ${error.message}`
-          : "Autosave failed. Download a copy of this file as a backup."
+          ? error.message
+          : "Could not save the current project."
       )
     }
     if (!repaired)
@@ -186,28 +209,38 @@ export function useEditorProjects({
     setNewProjectDialogOpen(true)
   }
 
-  const activateProject = (
+  const activateProject = async (
     kind: ProjectActivationKind,
     nextSnapshot: EditorSnapshot,
     nextProject: EditorProjectMetadata,
-    statusMessage: string,
-    preserveOutgoing = true
+    statusMessage: string
   ) => {
-    const persisted = persistProjectActivation({
-      kind,
-      incomingSnapshot: nextSnapshot,
-      incomingProject: nextProject,
-      outgoing: {
-        snapshot: snapshotRef.current,
-        project: projectRef.current,
-      },
-      preserveOutgoing,
+    const persisted = await withProjectStorage((storage) => {
+      const saveOutgoing =
+        autosavePendingRef.current || !hasStoredProject.current
+      if (saveOutgoing) assertCurrentRevision(storage)
+      const incoming =
+        kind === "switch"
+          ? readPersistedEditorProject(nextProject.id, storage)
+          : null
+      if (kind === "switch" && !incoming)
+        throw new Error("That project is no longer available.")
+      return persistProjectActivation({
+        kind,
+        incomingSnapshot: incoming?.snapshot ?? nextSnapshot,
+        incomingProject: incoming?.project ?? nextProject,
+        outgoing: {
+          snapshot: store.get(),
+          project: projectRef.current,
+        },
+        preserveOutgoing: saveOutgoing,
+        store: storage,
+      })
     })
+    skipNextPersistRef.current = true
     restoreSnapshot(persisted.snapshot)
     history.resetHistory(persisted.snapshot, true)
-    markSnapshotPersisted(persisted.snapshot, persisted.project)
-    setProject(persisted.project)
-    setRecentProjects(listPersistedEditorProjects())
+    markSnapshotPersisted(store.get(), persisted.project)
     setProjectStatus("saved")
     setProjectStatusMessage(statusMessage)
   }
@@ -232,7 +265,7 @@ export function useEditorProjects({
     }
   }
 
-  const createNewProject = (
+  const createNewProject = async (
     kind: "blank" | "example",
     requestedName: string,
     starterId?: string,
@@ -252,7 +285,7 @@ export function useEditorProjects({
           : kind === "example"
             ? baseSnapshot
             : createBlankEditorSnapshot(baseSnapshot)
-      activateProject(
+      await activateProject(
         "create",
         nextSnapshot,
         nextProject,
@@ -271,17 +304,21 @@ export function useEditorProjects({
     }
   }
 
-  const renameProject = (name: string) => {
+  const renameProject = async (name: string) => {
     const normalizedName = normalizeProjectName(name)
     if (normalizedName === project.name) return
     try {
-      const nextProject = writePersistedEditorDocument(snapshot, {
-        ...project,
-        name: normalizedName,
+      const { latest, nextProject } = await withProjectStorage((storage) => {
+        assertCurrentRevision(storage)
+        const latest = store.get()
+        const nextProject = writePersistedEditorDocument(
+          latest,
+          { ...projectRef.current, name: normalizedName },
+          storage
+        )
+        return { latest, nextProject }
       })
-      markSnapshotPersisted(snapshot, nextProject)
-      setProject(nextProject)
-      setRecentProjects(listPersistedEditorProjects())
+      if (!markSnapshotPersisted(latest, nextProject)) return
       setProjectStatus("saved")
       setProjectStatusMessage(`Renamed to ${normalizedName}.`)
     } catch (error) {
@@ -292,7 +329,7 @@ export function useEditorProjects({
     }
   }
 
-  const openRecentProject = (projectId: string) => {
+  const openRecentProject = async (projectId: string) => {
     if (projectId === project.id) {
       setNewProjectDialogOpen(false)
       setProjectStatusMessage(`${project.name} is already open.`)
@@ -308,7 +345,7 @@ export function useEditorProjects({
       return
     }
     try {
-      activateProject(
+      await activateProject(
         "switch",
         documentFile.snapshot,
         documentFile.project,
@@ -325,7 +362,7 @@ export function useEditorProjects({
     }
   }
 
-  const duplicateRecentProject = (projectId: string) => {
+  const duplicateRecentProject = async (projectId: string) => {
     const documentFile =
       projectId === project.id
         ? { project, snapshot }
@@ -340,7 +377,7 @@ export function useEditorProjects({
       `${documentFile.project.name} copy`
     )
     try {
-      activateProject(
+      await activateProject(
         "duplicate",
         documentFile.snapshot,
         duplicatedProject,
@@ -359,7 +396,7 @@ export function useEditorProjects({
     }
   }
 
-  const deleteRecentProject = (projectId: string) => {
+  const deleteRecentProject = async (projectId: string) => {
     const deleting = recentProjects.find(
       (candidate) => candidate.id === projectId
     )
@@ -368,7 +405,9 @@ export function useEditorProjects({
     try {
       const deletingCurrentProject = project.id === projectId
       if (!deletingCurrentProject) {
-        const deletion = persistInactiveProjectDeletion(projectId)
+        const deletion = await withProjectStorage((storage) =>
+          persistInactiveProjectDeletion(projectId, storage)
+        )
         setRecentProjects(deletion.projects)
         if (!deletion.cleanupComplete) {
           const message =
@@ -377,35 +416,39 @@ export function useEditorProjects({
           setProjectActionError(createProjectActionError("delete", message))
           return false
         }
-        setProjectStatus("saved")
-        setProjectStatusMessage(`${deleting.name} deleted from this device.`)
+        if (projectStatus === "saved")
+          setProjectStatusMessage(`${deleting.name} deleted from this device.`)
         setProjectActionError(null)
         return true
       }
 
-      const replacement = chooseDeletionReplacement({
-        deletingId: projectId,
-        createBlank: () => ({
-          snapshot: createBlankEditorSnapshot(initialSnapshotRef.current),
-          project: createProjectMetadata(),
-        }),
+      const deleted = await withProjectStorage((storage) => {
+        assertCurrentRevision(storage)
+        const replacement = chooseDeletionReplacement({
+          store: storage,
+          deletingId: projectId,
+          createBlank: () => ({
+            snapshot: createBlankEditorSnapshot(initialSnapshotRef.current),
+            project: createProjectMetadata(),
+          }),
+        })
+        return persistCurrentProjectDeletion({
+          deleting,
+          replacement,
+          store: storage,
+        })
       })
       const openedExisting = recentProjects.some(
-        (candidate) => candidate.id === replacement.project.id
+        (candidate) => candidate.id === deleted.project.id
       )
-      const deleted = persistCurrentProjectDeletion({
-        deleting,
-        replacement,
-      })
       blockedAutosaveIdsRef.current = [
         ...blockedAutosaveIdsRef.current,
         ...deleted.blockedAutosaveIds,
       ]
+      skipNextPersistRef.current = true
       restoreSnapshot(deleted.snapshot)
       history.resetHistory(deleted.snapshot, true)
-      markSnapshotPersisted(deleted.snapshot, deleted.project)
-      setProject(deleted.project)
-      setRecentProjects(listPersistedEditorProjects())
+      markSnapshotPersisted(store.get(), deleted.project)
       const cleanupMessage = `${deleted.project.name} opened safely. Deletion cleanup is incomplete; reopen Files or reload to retry.`
       setProjectStatus("saved")
       setProjectStatusMessage(
@@ -433,19 +476,8 @@ export function useEditorProjects({
 
   const openProjectFile = () => {
     if (typeof window === "undefined") return
-
-    try {
-      persistCurrentProjectNow()
-    } catch (error) {
-      setProjectStatus("error")
-      setProjectStatusMessage(
-        error instanceof Error
-          ? `Could not secure the current project: ${error.message}`
-          : "Could not secure the current project. Download it before opening another file."
-      )
-      return
-    }
-
+    // Keep the native picker in the click gesture. Activation persists pending
+    // outgoing edits in the same transaction as the imported file.
     const input = document.createElement("input")
     input.type = "file"
     input.accept = "application/json,.json"
@@ -475,12 +507,12 @@ export function useEditorProjects({
 
       void file
         .text()
-        .then((text) => {
+        .then(async (text) => {
           const nextDocument = parseImportedEditorDocument(JSON.parse(text))
           if (!nextDocument) {
             throw new Error("Invalid Glyphrise project file.")
           }
-          activateProject(
+          await activateProject(
             "import",
             nextDocument.snapshot,
             nextDocument.project,
@@ -504,34 +536,58 @@ export function useEditorProjects({
   useEffect(() => {
     if (typeof window === "undefined") return
     let cancelled = false
-    void hydrateProjectStorage().then(() => {
-      if (cancelled) return
-      const restored = readRestoredEditorDocument()
-      const persistedDocument = restored.document
-      if (!restored.cleanupComplete)
-        setProjectActionError(
-          createProjectActionError(
-            "delete",
-            "Your file was restored safely. Deletion cleanup is incomplete; reopen Files to retry."
-          )
+    void withProjectStorage((storage) => {
+      const restored = readRestoredEditorDocument(storage)
+      if (restored.document) return restored
+      if (restored.projectId)
+        throw new Error(
+          "The last local project could not be restored. Open Files to choose another project."
         )
-      if (persistedDocument) {
-        skipNextPersistRef.current = true
-        restoreSnapshot(persistedDocument.snapshot)
-        history.resetHistory(persistedDocument.snapshot, true)
-        snapshotRef.current = persistedDocument.snapshot
-        projectRef.current = persistedDocument.project
-        setProject(persistedDocument.project)
-      }
-      setRecentProjects(listPersistedEditorProjects())
-      persistenceReadyRef.current = true
-      setProjectStatus("saved")
-      setProjectStatusMessage(
-        persistedDocument
-          ? "Last local edit restored."
-          : "Changes autosave locally on this device."
+      const initial = initialSnapshotRef.current
+      const project = writePersistedEditorDocument(
+        initial,
+        projectRef.current,
+        storage
       )
+      return { ...restored, document: { project, snapshot: initial } }
     })
+      .then((restored) => {
+        if (cancelled) return
+
+        const persistedDocument = restored.document
+        if (!restored.cleanupComplete)
+          setProjectActionError(
+            createProjectActionError(
+              "delete",
+              "Your file was restored safely. Deletion cleanup is incomplete; reopen Files to retry."
+            )
+          )
+        if (persistedDocument) {
+          skipNextPersistRef.current = true
+          restoreSnapshot(persistedDocument.snapshot)
+          history.resetHistory(persistedDocument.snapshot, true)
+          projectRef.current = persistedDocument.project
+          hasStoredProject.current = true
+          setProject(persistedDocument.project)
+        }
+        setRecentProjects(listPersistedEditorProjects())
+        persistenceReadyRef.current = true
+        setProjectStatus("saved")
+        setProjectStatusMessage(
+          persistedDocument
+            ? "Last local edit restored."
+            : "Changes autosave locally on this device."
+        )
+      })
+      .catch((error) => {
+        if (cancelled) return
+        setProjectStatus("error")
+        setProjectStatusMessage(
+          error instanceof Error
+            ? error.message
+            : "Could not restore local projects."
+        )
+      })
     return () => {
       cancelled = true
     }
@@ -543,9 +599,9 @@ export function useEditorProjects({
   useEffect(() => {
     if (typeof window === "undefined") return
 
-    const handlePageHide = () => flushPendingAutosave(true)
+    const handlePageHide = () => flushPendingAutosave()
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") flushPendingAutosave(true)
+      if (document.visibilityState === "hidden") flushPendingAutosave()
     }
 
     window.addEventListener("pagehide", handlePageHide)

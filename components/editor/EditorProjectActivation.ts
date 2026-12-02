@@ -16,7 +16,6 @@ import {
   writePersistedEditorDocument,
 } from "./EditorDocumentModel"
 import { createBlankEditorSnapshot } from "./EditorProjectModel"
-import { getDefaultProjectStore } from "./ProjectStorage"
 import type { MotionRecipe } from "./MotionRecipes"
 import { createEditorSnapshotFromRecipe } from "./RecipeModel"
 
@@ -31,7 +30,7 @@ export type ProjectActivationRequest = {
     project: EditorProjectMetadata
   }
   preserveOutgoing?: boolean
-  store?: EditorProjectStore
+  store: EditorProjectStore
 }
 
 export type ProjectActivationResult = {
@@ -49,8 +48,6 @@ export type ProjectActionError = {
   action: ProjectActionKind
   message: string
 }
-
-const defaultStore = (): EditorProjectStore => getDefaultProjectStore()
 
 const persistOutgoingDocument = (
   outgoing: ProjectActivationRequest["outgoing"],
@@ -88,7 +85,7 @@ const discardUnlistedProject = (
 export const persistProjectActivation = (
   request: ProjectActivationRequest
 ): ProjectActivationResult => {
-  const store = request.store ?? defaultStore()
+  const store = request.store
   if (!repairPendingProjectDeletion(store))
     throw new Error(
       "Deletion cleanup is incomplete. Reopen Files to retry before switching projects."
@@ -135,7 +132,7 @@ export const persistProjectFromTemplate = ({
   recipe: MotionRecipe
   name: string
   outgoing: ProjectActivationRequest["outgoing"]
-  store?: EditorProjectStore
+  store: EditorProjectStore
 }): ProjectActivationResult => {
   const blank = createBlankEditorSnapshot(baseSnapshot)
   return persistProjectActivation({
@@ -162,7 +159,7 @@ export const createProjectFromTemplateAction = ({
   name: string
   outgoing: ProjectActivationRequest["outgoing"]
   undoStack: EditorSnapshot[]
-  store?: EditorProjectStore
+  store: EditorProjectStore
 }): {
   ok: boolean
   undoStack: EditorSnapshot[]
@@ -214,7 +211,7 @@ export const flushAutosaveIfAllowed = (
   snapshot: EditorSnapshot,
   project: EditorProjectMetadata,
   blockedIds: readonly string[],
-  store: EditorProjectStore = defaultStore()
+  store: EditorProjectStore
 ) => {
   if (!canAutosaveProjectIdentity(project.id, blockedIds)) {
     return { wrote: false, project }
@@ -230,9 +227,7 @@ export const PENDING_DELETION_KEY = "glyphrise.pending-deletion"
 // The journal is written before changing identity. Repair only deletes the old
 // document after the replacement became current, so an interrupted activation
 // cannot destroy the project the user still has open.
-export const repairPendingProjectDeletion = (
-  store: EditorProjectStore = defaultStore()
-) => {
+export const repairPendingProjectDeletion = (store: EditorProjectStore) => {
   try {
     const raw = store.getItem(PENDING_DELETION_KEY)
     if (!raw) return true
@@ -265,7 +260,7 @@ export const repairPendingProjectDeletion = (
 
 export const persistInactiveProjectDeletion = (
   projectId: string,
-  store: EditorProjectStore = defaultStore()
+  store: EditorProjectStore
 ) => {
   if (!repairPendingProjectDeletion(store))
     throw new Error("Deletion cleanup is incomplete. Reopen Files to retry.")
@@ -285,21 +280,20 @@ export const persistInactiveProjectDeletion = (
 export const persistCurrentProjectDeletion = ({
   deleting,
   replacement,
-  store: requestedStore,
+  store,
 }: {
   deleting: EditorProjectMetadata
   replacement: {
     snapshot: EditorSnapshot
     project: EditorProjectMetadata
   }
-  store?: EditorProjectStore
+  store: EditorProjectStore
 }): {
   snapshot: EditorSnapshot
   project: EditorProjectMetadata
   blockedAutosaveIds: string[]
   cleanupComplete: boolean
 } => {
-  const store = requestedStore ?? defaultStore()
   const replacementListed = isProjectListed(replacement.project.id, store)
   let replacementWritten = false
 
@@ -373,17 +367,16 @@ export const applySuccessfulBackup = ({
 
 export const chooseDeletionReplacement = ({
   deletingId,
-  store: requestedStore,
+  store,
   createBlank,
 }: {
   deletingId: string
-  store?: EditorProjectStore
+  store: EditorProjectStore
   createBlank: () => {
     snapshot: EditorSnapshot
     project: EditorProjectMetadata
   }
 }) => {
-  const store = requestedStore ?? defaultStore()
   const fallback = listPersistedEditorProjects(store)
     .filter((project) => project.id !== deletingId)
     .map((project) => readPersistedEditorProject(project.id, store))
@@ -391,9 +384,7 @@ export const chooseDeletionReplacement = ({
   return fallback ?? createBlank()
 }
 
-export const readRestoredEditorDocument = (
-  store: EditorProjectStore = defaultStore()
-) => {
+export const readRestoredEditorDocument = (store: EditorProjectStore) => {
   const cleanupComplete = repairPendingProjectDeletion(store)
   const document = readPersistedEditorDocument(store)
   return {

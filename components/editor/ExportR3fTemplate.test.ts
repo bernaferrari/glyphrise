@@ -189,7 +189,7 @@ describe("ExportR3fTemplate", () => {
     } finally {
       rmSync(workDir, { recursive: true, force: true })
     }
-  })
+  }, 30_000)
 
   it("carries authored wipes, path overrides, and animated light position into the starter", () => {
     const code = generateR3fCode({

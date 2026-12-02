@@ -7,7 +7,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function setup(resetArtwork = true) {
+function setup() {
   let frame: FrameRequestCallback = () => {}
   vi.spyOn(performance, "now").mockReturnValue(0)
   vi.stubGlobal(
@@ -19,17 +19,12 @@ function setup(resetArtwork = true) {
   )
   vi.stubGlobal("cancelAnimationFrame", vi.fn())
   const displayed: { current: SvgResetTransform | null } = { current: null }
-  const currentZoomRef = { current: 2 }
   const requestRender = vi.fn()
   animateSvgViewReset({
-    resetArtwork,
     resetViewFrameRef: { current: null },
     viewNudgeFrameRef: { current: null },
     isInertiaActiveRef: { current: true },
     rotationVelocityRef: { current: { x: 2, y: 1 } },
-    currentZoomRef,
-    targetZoomRef: { current: 2 },
-    animationStartRef: { current: 0 },
     artworkTransform: {
       rotationOffset: { x: 0, y: 90, z: 0 },
       moveOffset: { x: 12, y: 0, z: 0 },
@@ -43,14 +38,13 @@ function setup(resetArtwork = true) {
   })
   return {
     displayed,
-    currentZoomRef,
     requestRender,
     tick: (time: number) => frame(time),
   }
 }
 
-it("keeps the displayed artwork at its starting pose, then eases rotation, scale, position and zoom", () => {
-  const { displayed, currentZoomRef, requestRender, tick } = setup()
+it("keeps the displayed artwork at its starting pose, then eases rotation, scale, and position at the current zoom", () => {
+  const { displayed, requestRender, tick } = setup()
   expect(displayed.current?.rotationOffset.y).toBe(90)
   tick(110)
   expect(displayed.current?.rotationOffset.y).toBeCloseTo(11.25)
@@ -61,22 +55,8 @@ it("keeps the displayed artwork at its starting pose, then eases rotation, scale
     y: 1,
     z: 0.9375,
   })
-  expect(currentZoomRef.current).toBeCloseTo(1.125)
   expect(requestRender).toHaveBeenCalledOnce()
   tick(220)
   expect(displayed.current).toBeNull()
-  expect(currentZoomRef.current).toBe(1)
-  expect(requestRender).toHaveBeenCalledTimes(2)
-})
-
-it("resets zoom without overriding the playing artwork pose", () => {
-  const { displayed, currentZoomRef, requestRender, tick } = setup(false)
-  expect(displayed.current).toBeNull()
-  tick(110)
-  expect(displayed.current).toBeNull()
-  expect(currentZoomRef.current).toBeCloseTo(1.125)
-  tick(220)
-  expect(displayed.current).toBeNull()
-  expect(currentZoomRef.current).toBe(1)
   expect(requestRender).toHaveBeenCalledTimes(2)
 })

@@ -45,7 +45,8 @@ type UseViewportStagePropsArgs = {
   onSelectLayer: Handler<"onSelectLayer">
   onDeselectLayers: Handler<"onDeselectLayers">
   onModelReadyChange: (ready: boolean) => void
-  onResetView: () => void
+  onResetZoom: () => void
+  onResetArtwork: () => void
   onViewInertiaChange: (enabled: boolean) => void
   onShowCenterPointChange: (visible: boolean) => void
   onShowSelectionOutlineChange: (visible: boolean) => void
@@ -93,7 +94,8 @@ export function useViewportStageProps({
   onSelectLayer,
   onDeselectLayers,
   onModelReadyChange,
-  onResetView,
+  onResetZoom,
+  onResetArtwork,
   onViewInertiaChange,
   onShowCenterPointChange,
   onShowSelectionOutlineChange,
@@ -163,11 +165,13 @@ export function useViewportStageProps({
 
   const viewOptionsProps = useMemo<ViewOptionsPopoverProps>(
     () => ({
+      isPlaying,
       viewInertiaEnabled,
       showCenterPoint,
       showSelectionOutline,
       showTransformGizmo,
-      onResetView,
+      onResetZoom,
+      onResetArtwork,
       onViewInertiaChange,
       onShowCenterPointChange,
       onShowSelectionOutlineChange,
@@ -176,11 +180,13 @@ export function useViewportStageProps({
       onAnimatedSeekChange,
     }),
     [
+      isPlaying,
       viewInertiaEnabled,
       showCenterPoint,
       showSelectionOutline,
       showTransformGizmo,
-      onResetView,
+      onResetZoom,
+      onResetArtwork,
       onViewInertiaChange,
       onShowCenterPointChange,
       onShowSelectionOutlineChange,

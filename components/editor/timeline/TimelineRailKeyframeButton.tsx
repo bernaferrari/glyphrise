@@ -1,6 +1,6 @@
 "use client"
 
-import { Diamond } from "lucide-react"
+import { Diamond, Plus } from "lucide-react"
 
 type TimelineRailKeyframeButtonProps = {
   rowId: string
@@ -22,6 +22,7 @@ export function TimelineRailKeyframeButton({
   removeLabel,
   onToggle,
 }: TimelineRailKeyframeButtonProps) {
+  const Icon = isKeyedAtPlayhead ? Diamond : Plus
   const label = isKeyedAtPlayhead ? removeLabel : addLabel
 
   return (
@@ -44,7 +45,7 @@ export function TimelineRailKeyframeButton({
         isAnimated || hasKeyframes ? "" : "opacity-80 group-hover:opacity-100"
       }`}
     >
-      <Diamond
+      <Icon
         strokeWidth={2.25}
         className={`size-3 ${isKeyedAtPlayhead ? "fill-(--timeline-accent) text-(--timeline-accent)" : "text-muted-foreground"}`}
       />

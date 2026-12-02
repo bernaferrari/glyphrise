@@ -41,7 +41,6 @@ export const isObjectRecord = (
   typeof value === "object" && value !== null
 
 const MAX_COLLECTION_SIZE = 2_000
-const MAX_SHAPE_COUNT = 100
 const MAX_STRING_LENGTH = 256
 const TRANSITION_TYPES = new Set(["cut", "fade", "wipe"])
 const GRADIENT_TYPES = new Set(["linear", "radial", "conic", "mesh"])
@@ -210,7 +209,7 @@ export const isPersistedEditorSnapshot = (
     isFiniteEditorNumber(value.duration) &&
     value.duration >= MIN_TIMELINE_DURATION &&
     value.duration <= MAX_TIMELINE_DURATION &&
-    isBoundedArray(value.shapes, MAX_SHAPE_COUNT) &&
+    isBoundedArray(value.shapes) &&
     value.shapes.length > 0 &&
     value.shapes.every(isShapeStop) &&
     typeof value.materialPreset === "string" &&
@@ -329,7 +328,8 @@ export const parseEditorDocumentSnapshot = (value: unknown) =>
 
 const parseStoredDocument = (raw: string | null) => {
   if (!raw) return null
-  if (new TextEncoder().encode(raw).length > MAX_PROJECT_FILE_BYTES) return null
+  // Older versions wrote oversized local projects. Let their owners reopen
+  // and reduce them. New writes and external imports enforce the file limit.
   return parseEditorDocument(JSON.parse(raw))
 }
 
@@ -338,7 +338,7 @@ export type EditorProjectStore = Pick<
   "getItem" | "setItem" | "removeItem"
 >
 
-const defaultProjectStore = (): EditorProjectStore => getDefaultProjectStore()
+type ProjectReader = Pick<EditorProjectStore, "getItem">
 
 export const editorProjectStorageKey = (projectId: string) =>
   `${EDITOR_PROJECT_KEY_PREFIX}${projectId}`
@@ -346,11 +346,11 @@ export const editorProjectStorageKey = (projectId: string) =>
 const projectStorageKey = editorProjectStorageKey
 
 export const readCurrentEditorProjectId = (
-  store: EditorProjectStore = defaultProjectStore()
+  store: ProjectReader = getDefaultProjectStore()
 ) => store.getItem(EDITOR_CURRENT_PROJECT_KEY)
 
 export const listPersistedEditorProjects = (
-  store: EditorProjectStore = defaultProjectStore()
+  store: ProjectReader = getDefaultProjectStore()
 ): EditorProjectMetadata[] => {
   try {
     const raw = store.getItem(EDITOR_RECENT_PROJECTS_KEY)
@@ -368,16 +368,16 @@ export const listPersistedEditorProjects = (
 export const writeEditorProjectDocument = (
   snapshot: EditorSnapshot,
   project: EditorProjectMetadata,
-  store: EditorProjectStore = defaultProjectStore()
+  store: EditorProjectStore
 ) => {
   const documentFile = createEditorDocumentFile(snapshot, project)
-  store.setItem(projectStorageKey(project.id), JSON.stringify(documentFile))
+  store.setItem(projectStorageKey(project.id), serializeProject(documentFile))
   return documentFile
 }
 
 export const writeEditorProjectIndex = (
   project: EditorProjectMetadata,
-  store: EditorProjectStore = defaultProjectStore()
+  store: EditorProjectStore
 ) => {
   const next = [
     project,
@@ -391,14 +391,14 @@ export const writeEditorProjectIndex = (
 
 export const writeCurrentEditorProjectId = (
   projectId: string,
-  store: EditorProjectStore = defaultProjectStore()
+  store: EditorProjectStore
 ) => {
   store.setItem(EDITOR_CURRENT_PROJECT_KEY, projectId)
 }
 
 export const readPersistedEditorProject = (
   projectId: string,
-  store: EditorProjectStore = defaultProjectStore()
+  store: ProjectReader = getDefaultProjectStore()
 ) => {
   try {
     return parseStoredDocument(store.getItem(projectStorageKey(projectId)))
@@ -409,7 +409,7 @@ export const readPersistedEditorProject = (
 
 export const deletePersistedEditorProject = (
   projectId: string,
-  store: EditorProjectStore = defaultProjectStore()
+  store: EditorProjectStore
 ) => {
   store.removeItem(projectStorageKey(projectId))
   const nextRecent = listPersistedEditorProjects(store).filter(
@@ -427,7 +427,7 @@ export const deletePersistedEditorProject = (
 }
 
 export const readPersistedEditorDocument = (
-  store: EditorProjectStore = defaultProjectStore()
+  store: ProjectReader = getDefaultProjectStore()
 ): ParsedEditorDocument | null => {
   try {
     const projectId = store.getItem(EDITOR_CURRENT_PROJECT_KEY)
@@ -445,7 +445,15 @@ export const createEditorDocumentFile = (
   snapshot: EditorSnapshot,
   project: EditorProjectMetadata
 ): EditorDocumentFile => {
-  const savedAt = new Date().toISOString()
+  const previousTime = Date.parse(project.updatedAt)
+  const savedAt = new Date(
+    Math.max(
+      Date.now(),
+      Number.isFinite(previousTime) && previousTime < 8.64e15
+        ? previousTime + 1
+        : 0
+    )
+  ).toISOString()
   return {
     version: EDITOR_DOCUMENT_VERSION,
     savedAt,
@@ -461,12 +469,25 @@ export const createEditorDocumentFile = (
 export const writePersistedEditorDocument = (
   snapshot: EditorSnapshot,
   project: EditorProjectMetadata,
-  store: EditorProjectStore = defaultProjectStore()
+  store: EditorProjectStore
 ) => {
   const documentFile = writeEditorProjectDocument(snapshot, project, store)
   writeEditorProjectIndex(documentFile.project, store)
   writeCurrentEditorProjectId(project.id, store)
   return documentFile.project
+}
+
+const serializeProject = (documentFile: EditorDocumentFile) => {
+  if (!isPersistedEditorSnapshot(documentFile.snapshot))
+    throw new Error(
+      "The project exceeds the supported editing limits. Undo the last edit and try again."
+    )
+  const raw = JSON.stringify(documentFile)
+  if (new TextEncoder().encode(raw).length > MAX_PROJECT_FILE_BYTES)
+    throw new Error(
+      "The project exceeds 5 MB. Remove a large icon or undo the last edit to save."
+    )
+  return raw
 }
 
 const projectFilename = (project: EditorProjectMetadata, savedAt: string) => {
@@ -485,7 +506,7 @@ export const downloadProjectSnapshot = (
 ) => {
   const documentFile = createEditorDocumentFile(snapshot, project)
   const url = URL.createObjectURL(
-    new Blob([JSON.stringify(documentFile, null, 2)], {
+    new Blob([serializeProject(documentFile)], {
       type: "application/json",
     })
   )

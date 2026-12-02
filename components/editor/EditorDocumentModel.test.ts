@@ -131,8 +131,16 @@ describe("EditorDocumentModel", () => {
       parseEditorDocument(documentFile)?.snapshot
     )
 
-    writePersistedEditorDocument(validSnapshot(), sourceProject)
-    writePersistedEditorDocument(imported!.snapshot, imported!.project)
+    writePersistedEditorDocument(
+      validSnapshot(),
+      sourceProject,
+      window.localStorage
+    )
+    writePersistedEditorDocument(
+      imported!.snapshot,
+      imported!.project,
+      window.localStorage
+    )
     expect(readPersistedEditorProject(sourceProject.id)?.project.id).toBe(
       sourceProject.id
     )
@@ -147,8 +155,8 @@ describe("EditorDocumentModel", () => {
     const secondSnapshot = validSnapshot()
     secondSnapshot.fillColor = "#ff0066"
 
-    writePersistedEditorDocument(firstSnapshot, first)
-    writePersistedEditorDocument(secondSnapshot, second)
+    writePersistedEditorDocument(firstSnapshot, first, window.localStorage)
+    writePersistedEditorDocument(secondSnapshot, second, window.localStorage)
 
     expect(readPersistedEditorProject(first.id)?.snapshot.fillColor).toBe(
       "#ffffff"
@@ -161,12 +169,48 @@ describe("EditorDocumentModel", () => {
       listPersistedEditorProjects().map((project) => project.name)
     ).toEqual(["Second project", "First project"])
 
-    deletePersistedEditorProject(second.id)
+    deletePersistedEditorProject(second.id, window.localStorage)
     expect(readPersistedEditorProject(second.id)).toBeNull()
     expect(readPersistedEditorDocument()).toBeNull()
     expect(
       listPersistedEditorProjects().map((project) => project.name)
     ).toEqual(["First project"])
+  })
+
+  it("round-trips a 101-clip timeline", () => {
+    const storage = createMemoryStorage()
+    const snapshot = validSnapshot()
+    snapshot.duration = 30
+    snapshot.shapes = Array.from({ length: 101 }, (_, i) => ({
+      ...snapshot.shapes[0],
+      id: `clip-${i}`,
+      time: i / 4,
+    }))
+    writePersistedEditorDocument(snapshot, createProjectMetadata(), storage)
+    expect(readPersistedEditorDocument(storage)?.snapshot.shapes).toEqual(
+      snapshot.shapes
+    )
+  })
+
+  it("preserves the readable version if the next edit exceeds 5 MB", () => {
+    const storage = createMemoryStorage()
+    const snapshot = validSnapshot()
+    const project = createProjectMetadata()
+    writePersistedEditorDocument(snapshot, project, storage)
+    const svgContent =
+      "<svg>" + " ".repeat(900_000) + '<path d="M0 0h1v1z"/></svg>'
+    const shapes = Array.from({ length: 6 }, (_, i) => ({
+      ...snapshot.shapes[0],
+      id: String(i),
+      time: i,
+      svgContent,
+    }))
+    expect(() =>
+      writePersistedEditorDocument({ ...snapshot, shapes }, project, storage)
+    ).toThrow("5 MB")
+    expect(readPersistedEditorDocument(storage)?.snapshot.shapes).toEqual(
+      snapshot.shapes
+    )
   })
 
   it("keeps every saved project discoverable beyond eight entries", () => {
@@ -176,7 +220,11 @@ describe("EditorDocumentModel", () => {
     )
 
     projects.forEach((project) =>
-      writePersistedEditorDocument(validSnapshot(), project)
+      writePersistedEditorDocument(
+        validSnapshot(),
+        project,
+        window.localStorage
+      )
     )
 
     const recentProjects = listPersistedEditorProjects()

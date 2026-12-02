@@ -33,7 +33,9 @@ export type ViewOptionsPopoverProps = {
   showSelectionOutline: boolean
   showTransformGizmo: boolean
   animatedSeekEnabled: boolean
-  onResetView: () => void
+  isPlaying: boolean
+  onResetArtwork: () => void
+  onResetZoom: () => void
   onViewInertiaChange: (enabled: boolean) => void
   onShowCenterPointChange: (visible: boolean) => void
   onShowSelectionOutlineChange: (visible: boolean) => void
@@ -47,7 +49,9 @@ export function ViewOptionsPopover({
   showSelectionOutline,
   showTransformGizmo,
   animatedSeekEnabled,
-  onResetView,
+  onResetZoom,
+  onResetArtwork,
+  isPlaying,
   onViewInertiaChange,
   onShowCenterPointChange,
   onShowSelectionOutlineChange,
@@ -62,11 +66,21 @@ export function ViewOptionsPopover({
       <Button
         size="icon-lg"
         variant="viewport-ghost"
-        aria-label="Reset view"
-        onClick={onResetView}
-        title="Reset rotation, position, scale, camera, and zoom"
+        aria-label="Reset zoom"
+        onClick={onResetZoom}
+        title="Reset zoom to 100%"
       >
         <RotateCcw aria-hidden="true" className="size-4" />
+      </Button>
+      <Button
+        size="icon-lg"
+        variant="viewport-ghost"
+        aria-label="Reset artwork transforms"
+        title="Reset artwork rotation, position, and scale"
+        disabled={isPlaying}
+        onClick={onResetArtwork}
+      >
+        <Crosshair aria-hidden="true" className="size-4" />
       </Button>
       <Button
         size="icon-lg"

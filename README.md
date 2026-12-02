@@ -61,8 +61,8 @@ wipe. Download the JSON and choose **Open from computer** in the file menu.
 | Edit a keyframe precisely | Double-click a diamond, or tap a selected one  |
 
 Canvas rotation changes the artwork's Rotation controls and its exported pose.
-**Reset view** restores transforms and zoom when paused; during playback it
-resets zoom without adding keyframes.
+**Reset zoom** returns the canvas to 100%. **Reset artwork transforms** restores
+rotation, position, and scale at the playhead while paused.
 
 Editing an animated property creates or updates a keyframe at the playhead.
 Enable **Auto-key** to start keyframing a property that has no animation yet.

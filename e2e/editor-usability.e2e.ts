@@ -185,7 +185,7 @@ test("phone inspector preserves a live preview with its canvas controls", async 
   ).toBeVisible()
   await page.getByRole("button", { name: "Canvas", exact: true }).click()
   await expect(
-    page.getByRole("button", { name: "Reset view", exact: true })
+    page.getByRole("button", { name: "Reset zoom", exact: true })
   ).toBeVisible()
 })
 
@@ -210,7 +210,7 @@ test("downloads a rendered PNG with the requested dimensions", async ({
   expect(png.readUInt32BE(20)).toBe(256)
 })
 
-test("Reset view renders intermediate artwork poses and remains one undoable edit", async ({
+test("Reset artwork transforms renders intermediate artwork poses and remains one undoable edit", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -263,7 +263,9 @@ test("Reset view renders intermediate artwork poses and remains one undoable edi
   await rotation.fill("90")
   await rotation.press("Enter")
   await page.evaluate(() => document.dispatchEvent(new Event("capture-reset")))
-  await page.getByRole("button", { name: "Reset view", exact: true }).click()
+  await page
+    .getByRole("button", { name: "Reset artwork transforms", exact: true })
+    .click()
   await expect
     .poll(() =>
       page.evaluate(
@@ -417,7 +419,7 @@ test.describe("phone shared canvas transition", () => {
         }
       })
     const canvasControls = [
-      "Reset view",
+      "Reset zoom",
       "Transform object",
       "View options",
     ].map((name) => page.getByRole("button", { name, exact: true }))
@@ -550,7 +552,7 @@ test.describe("phone shared canvas transition", () => {
     expect(expanded.width).toBeGreaterThan(original.width)
     expect(expanded.height).toBeLessThan(original.height)
     await expect(
-      page.getByRole("button", { name: "Reset view", exact: true })
+      page.getByRole("button", { name: "Reset zoom", exact: true })
     ).toBeVisible()
     await expect(
       page.getByRole("button", { name: "Transform object", exact: true })

@@ -366,20 +366,30 @@ export function WelcomeDialog({
 }: {
   open: boolean
   onDismiss: () => void
-  onCreate: (starterId: string, name: string, svgContent?: string) => boolean
+  onCreate: (
+    starterId: string,
+    name: string,
+    svgContent?: string
+  ) => Promise<boolean>
   error?: string
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const phone = useMediaQuery("(width < 640px)")
   const [importError, setImportError] = useState<string | null>(null)
-  const [isImporting, setIsImporting] = useState(false)
+  const [isCreating, setIsCreating] = useState(false)
   const [selectedId, setSelectedId] = useState(STARTERS[0].id)
   const [previewId, setPreviewId] = useState<string | null>(null)
   const find = (id: string | null) =>
     STARTERS.find((starter) => starter.id === id)
   const selected = find(selectedId) ?? STARTERS[0]
-  const start = (starter: Starter) => {
-    if (!isImporting) onCreate(starter.id, starter.label)
+  const start = async (starter: Starter) => {
+    if (isCreating) return
+    setIsCreating(true)
+    try {
+      await onCreate(starter.id, starter.label)
+    } finally {
+      setIsCreating(false)
+    }
   }
 
   return (
@@ -438,12 +448,12 @@ export function WelcomeDialog({
                   input.value = ""
                   if (!file) return
                   setImportError(null)
-                  setIsImporting(true)
+                  setIsCreating(true)
                   try {
                     if (!isSvgFile(file))
                       throw new Error("Choose an SVG file smaller than 1 MB.")
                     const content = validateAndSanitizeSvg(await file.text())
-                    onCreate(
+                    await onCreate(
                       "custom",
                       file.name.replace(/\.svg$/i, "") || "My icon",
                       content
@@ -451,7 +461,7 @@ export function WelcomeDialog({
                   } catch (error) {
                     setImportError(svgImportMessage(error))
                   } finally {
-                    setIsImporting(false)
+                    setIsCreating(false)
                   }
                 }}
               />
@@ -459,16 +469,16 @@ export function WelcomeDialog({
                 shape="rounded"
                 variant="outline"
                 size="lg"
-                disabled={isImporting}
+                disabled={isCreating}
                 className="min-h-12 shrink-0"
                 onClick={() => inputRef.current?.click()}
               >
-                {isImporting ? "Reading…" : "Use my SVG"}
+                Use my SVG
               </Button>
               <Button
                 shape="rounded"
                 className="min-h-12 min-w-0 flex-1"
-                disabled={isImporting}
+                disabled={isCreating}
                 onClick={() => start(selected)}
               >
                 <span className="truncate">Start with {selected.label}</span>

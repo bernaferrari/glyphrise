@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronRight } from "lucide-react"
+import { ChevronRight, Diamond, Plus } from "lucide-react"
 import { useId, type ReactNode, type RefObject } from "react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -57,34 +57,21 @@ function PropertyKeyframeIndicator({
   scope: NonNullable<ReturnType<typeof usePropertyEditScope>>
   property?: string
 }) {
-  const diamond = (
-    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-2.5 shrink-0">
-      <title>{scope.label}</title>
-      <rect
-        x="4"
-        y="4"
-        width="8"
-        height="8"
-        rx="1.2"
-        transform="rotate(45 8 8)"
-        strokeWidth="2"
-        // One keyframe accent everywhere; var() needs style, not attrs.
-        className="fill-(--shape-fill) stroke-(--shape-stroke)"
-        style={
-          {
-            "--shape-fill":
-              scope.kind === "keyframe" ? "var(--timeline-accent)" : "none",
-            // Not animated yet: a quiet stopwatch, as in After Effects.
-            "--shape-stroke":
-              scope.kind === "whole"
-                ? "var(--muted-foreground)"
-                : "var(--timeline-accent)",
-          } as React.CSSProperties
-        }
-      />
-    </svg>
+  const keyed = scope.kind === "keyframe"
+  const Icon = scope.onToggle && !keyed ? Plus : Diamond
+  const indicator = (
+    <Icon
+      aria-hidden="true"
+      className={cn(
+        "size-3 shrink-0",
+        scope.kind === "whole"
+          ? "text-muted-foreground"
+          : "text-(--timeline-accent)",
+        keyed && "fill-current"
+      )}
+    />
   )
-  if (!scope.onToggle) return diamond
+  if (!scope.onToggle) return indicator
   const label = `${scope.kind === "keyframe" ? "Remove" : "Add"} ${property} keyframe at ${scope.time}s`
   return (
     <Button
@@ -100,7 +87,7 @@ function PropertyKeyframeIndicator({
         scope.onToggle?.()
       }}
     >
-      {diamond}
+      {indicator}
     </Button>
   )
 }
@@ -156,8 +143,6 @@ export function InspectorRow({
       >
         <span className="min-w-0 text-pretty">{label}</span>
         {scope && (scope.kind !== "whole" || scope.onToggle) ? (
-          // The property's stopwatch: hollow and quiet until animated, then
-          // accented, and filled when the playhead sits on a keyframe.
           <PropertyKeyframeIndicator scope={scope} property={editProperty} />
         ) : dot ? (
           <span className="size-1 shrink-0 rounded-full bg-(--timeline-accent)" />

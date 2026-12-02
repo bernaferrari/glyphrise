@@ -105,7 +105,7 @@ test("Animate previews the selected artwork and timeline points stay reachable",
 for (const width of [390, 1280]) {
   test.describe(`property sliders at ${width}px`, () => {
     test.use({ viewport: { width, height: 800 }, hasTouch: width < 720 })
-    test("inspector diamonds stay in place when the first keyframe is added and removed", async ({
+    test("the add icon and keyed diamond share a center when toggled", async ({
       page,
     }) => {
       if (width < 720)
@@ -123,7 +123,7 @@ for (const width of [390, 1280]) {
       })
       await add.scrollIntoViewIfNeeded()
       const center = async (button: typeof add) => {
-        const box = (await button.locator("span").boundingBox())!
+        const box = (await button.locator("svg").boundingBox())!
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
       }
       const initial = await center(add)

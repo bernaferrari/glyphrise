@@ -45,6 +45,14 @@ const createFakeIndexedDb = () => {
           const table = ensureTable(storeName)
           const tx: Record<string, unknown> = {
             objectStore: () => ({
+              get: (key: string) => {
+                const req = {
+                  result: table.get(key),
+                  onsuccess: null as (() => void) | null,
+                }
+                queueMicrotask(() => req.onsuccess?.())
+                return req
+              },
               openCursor: () => {
                 const entries = [...table.entries()]
                 let index = 0
@@ -119,19 +127,39 @@ describe("ProjectStorage", () => {
     ).toContain("project-1")
 
     // New large project writes stay in IndexedDB and never consume localStorage.
-    store.setItem("glyphrise.editor.project.v1.project-2", "large-payload")
-    await store.flush()
+    await store.transact((tx) =>
+      tx.setItem("glyphrise.editor.project.v1.project-2", "large-payload")
+    )
     expect(legacy.getItem("glyphrise.editor.project.v1.project-2")).toBeNull()
     expect(tables.get("kv")?.get("glyphrise.editor.project.v1.project-2")).toBe(
       "large-payload"
     )
 
-    store.removeItem("glyphrise.editor.project.v1.project-2")
-    await store.flush()
+    await store.transact((tx) =>
+      tx.removeItem("glyphrise.editor.project.v1.project-2")
+    )
     expect(tables.get("kv")?.has("glyphrise.editor.project.v1.project-2")).toBe(
       false
     )
     store.close()
+  })
+
+  it("rolls back a partial localStorage write on quota failure", async () => {
+    const legacy = createMemoryStorage()
+    legacy.setItem("artwork", "committed")
+    const write = legacy.setItem.bind(legacy)
+    legacy.setItem = (key, value) => {
+      if (key === "index") throw new Error("Quota exceeded")
+      write(key, value)
+    }
+    const store = await createIndexedDbProjectStore({ legacyStorage: legacy })
+    await expect(
+      store.transact((tx) => {
+        tx.setItem("artwork", "uncommitted")
+        tx.setItem("index", "new index")
+      })
+    ).rejects.toThrow("Quota exceeded")
+    expect(store.getItem("artwork")).toBe("committed")
   })
 
   it("falls back cleanly to legacy storage when IndexedDB is unavailable", async () => {
@@ -142,7 +170,9 @@ describe("ProjectStorage", () => {
     })
 
     expect(store.isIndexedDb).toBe(false)
-    store.setItem("glyphrise.editor.current-project.v1", "project-fallback")
+    await store.transact((tx) =>
+      tx.setItem("glyphrise.editor.current-project.v1", "project-fallback")
+    )
     expect(legacy.getItem("glyphrise.editor.current-project.v1")).toBe(
       "project-fallback"
     )

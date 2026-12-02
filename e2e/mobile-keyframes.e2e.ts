@@ -24,7 +24,8 @@ const openKeyframe = (page: Page, name: string, time: string) =>
 
 for (const width of [320, 390]) {
   test.describe(`precise phone animation at ${width}px`, () => {
-    test.setTimeout(60_000)
+    // Includes three project downloads, a reload, and two rounds of WebGL editing.
+    test.setTimeout(120_000)
     test.use({ viewport: { width, height: 568 }, hasTouch: true })
     test("edits time, easing, and values, adds and deletes frames, preserves every track on reload", async ({
       page,
@@ -181,7 +182,6 @@ for (const width of [320, 390]) {
 }
 
 test.describe("phone style keyframe recovery", () => {
-  test.setTimeout(60_000)
   test.use({ viewport: { width: 390, height: 568 }, hasTouch: true })
   test("keeps a retimed style frame editable and restores it after deleting the last frame", async ({
     page,

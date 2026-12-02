@@ -356,7 +356,9 @@ test("canvas dragging shares saved Rotation values and undoes in one step", asyn
   const editedRotation = await rotationY.inputValue()
   await page.reload()
   await expect(rotationY).toHaveValue(editedRotation)
-  await page.getByRole("button", { name: "Reset view", exact: true }).click()
+  await page
+    .getByRole("button", { name: "Reset artwork transforms", exact: true })
+    .click()
   await expect(rotationY).toHaveValue("0")
   await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled()
 
@@ -383,7 +385,9 @@ test("resets artwork rotation, position, and scale together with undo", async ({
   await position.fill("12")
   await position.press("Enter")
   await expect(position).toHaveValue("12")
-  await page.getByRole("button", { name: "Reset view", exact: true }).click()
+  await page
+    .getByRole("button", { name: "Reset artwork transforms", exact: true })
+    .click()
   await expect(rotation).toHaveValue("0")
   await expect(position).toHaveValue("0")
   await expect(scale).toHaveValue("1.00")

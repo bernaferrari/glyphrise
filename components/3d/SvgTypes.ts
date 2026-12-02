@@ -153,5 +153,5 @@ export interface SvgCanvasRef {
   renderExportFrame: (props: SvgCanvasProps) => Promise<HTMLCanvasElement>
   prepareExportRender: (options: ExportRenderOptions) => void
   restorePreviewRender: () => void
-  resetRotation: () => void
+  resetViewport: (target: "zoom" | "artwork") => void
 }

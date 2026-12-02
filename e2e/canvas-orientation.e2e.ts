@@ -114,7 +114,7 @@ for (const width of [320, 1280]) {
         await page.getByRole("button", { name: "Canvas", exact: true }).click()
       }
       await page
-        .getByRole("button", { name: "Reset view", exact: true })
+        .getByRole("button", { name: "Reset artwork transforms", exact: true })
         .click()
       await expect(marker).toHaveAttribute("transform", initial!)
       const nudge = gizmo.getByRole("button", {
@@ -126,7 +126,7 @@ for (const width of [320, 1280]) {
       else await nudge.click()
       await expect(marker).not.toHaveAttribute("transform", initial!)
       await page
-        .getByRole("button", { name: "Reset view", exact: true })
+        .getByRole("button", { name: "Reset artwork transforms", exact: true })
         .click()
       await expect(marker).toHaveAttribute("transform", initial!)
       const verticalMarker = gizmo.getByRole("button", {
@@ -144,7 +144,10 @@ for (const width of [320, 1280]) {
           )
         }
         await page
-          .getByRole("button", { name: "Reset view", exact: true })
+          .getByRole("button", {
+            name: "Reset artwork transforms",
+            exact: true,
+          })
           .click()
         await expect(verticalMarker).toHaveAttribute(
           "transform",

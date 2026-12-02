@@ -67,7 +67,7 @@ export type AppLayoutViewProps = {
     starterId: string,
     name: string,
     svgContent?: string
-  ) => boolean
+  ) => Promise<boolean>
   animationProps: Pick<
     AnimateDialogProps,
     "duration" | "onApply" | "existingKeyframes"
@@ -485,7 +485,7 @@ export function AppLayoutView({
           (manualWelcomeOpen || creationJourney.welcomeOpen)
         }
         onDismiss={dismissWelcome}
-        onCreate={(starterId, name, svgContent) => {
+        onCreate={async (starterId, name, svgContent) => {
           const previous =
             manualWelcomeOpen && newProjectDialogProps.currentProjectId
               ? {
@@ -493,7 +493,8 @@ export function AppLayoutView({
                   name: topBarProps.projectName,
                 }
               : null
-          if (!onCreateStarter(starterId, name, svgContent)) return false
+          if (!(await onCreateStarter(starterId, name, svgContent)))
+            return false
           setReturnTo(previous)
           dismissWelcome()
           setStartJourney(true)

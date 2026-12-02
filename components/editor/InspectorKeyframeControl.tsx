@@ -1,26 +1,10 @@
 "use client"
 
-import { cn } from "@/lib/utils"
+import { Diamond, Plus } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { KeyframeNavigator } from "./KeyframeNavigator"
 import type { TimeKeyframe } from "./EditorModel"
-
-const KeyframeDiamond = ({ active }: { active: boolean }) => (
-  <span
-    className={cn(
-      `size-1.75 rotate-45 rounded-xs border transition-[background-color,border-color] ${
-        active ? "border-transparent" : "border-muted-foreground"
-      }`,
-      "bg-(--swatch-color)"
-    )}
-    style={
-      {
-        "--swatch-color": active ? "var(--timeline-accent)" : "transparent",
-      } as React.CSSProperties
-    }
-  />
-)
 
 const KeyframeButton = ({
   isKeyedHere,
@@ -47,7 +31,11 @@ const KeyframeButton = ({
     }}
     className="relative"
   >
-    <KeyframeDiamond active={isKeyedHere} />
+    {isKeyedHere ? (
+      <Diamond className="size-3 fill-(--timeline-accent) text-(--timeline-accent)" />
+    ) : (
+      <Plus className="size-3" />
+    )}
   </Button>
 )
 
