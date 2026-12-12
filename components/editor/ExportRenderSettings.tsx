@@ -143,6 +143,9 @@ export function ExportRenderSettings({
               <p className="text-xs leading-5 text-muted-foreground tabular-nums">
                 {sheet.columns} × {sheet.rows} grid · {sheet.cellWidth} ×{" "}
                 {sheet.cellHeight} px per frame, spaced evenly through one loop.
+                {(sheet.width !== settings.width ||
+                  sheet.height !== settings.height) &&
+                  ` The PNG will be ${sheet.width} × ${sheet.height} px to fit equal frames.`}
               </p>
             </div>
           )}

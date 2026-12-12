@@ -5,7 +5,10 @@ import { expect, it } from "vitest"
 import { appendMaterialSymbolSlash, PRESET_ICONS } from "../editor/IconLibrary"
 import { createShapeStop, replaceShapeIcon } from "../editor/ShapeSequenceModel"
 import { completePathOverride } from "../editor/SvgLayerOverrideModel"
-import { buildSvgIconGroup } from "./SvgModelBuilder"
+import {
+  buildSvgIconGroup,
+  collectMedialRoofContoursForSvg,
+} from "./SvgModelBuilder"
 import { planSvgGroupDepthUpdate } from "./SvgModelDepth"
 import { disposeObjectTree } from "./SvgSceneUtils"
 import type { SvgCanvasProps } from "./SvgTypes"
@@ -116,3 +119,69 @@ it.each([calendar, appendMaterialSymbolSlash(calendar)])(
     }
   }
 )
+
+it.each([true, false])(
+  "uses the same visible cut body for worker and renderer (icon A: %s)",
+  (isIconA) => {
+    const svgContent = `<svg viewBox="0 0 24 24">
+    <path d="M1 1h6v6H1z"/>
+    <path d="M5 1h6v6H5z"/>
+    <path d="M15 15h5v5h-5z"/>
+    <path data-glyphrise-slash="true" d="M2 18h5v2H2z"/>
+  </svg>`
+    const hidden = [completePathOverride("2:0", undefined, { visible: false })]
+    const props: SvgCanvasProps = {
+      ...settings,
+      materialPreset: "carved",
+      pathOverridesA: isIconA ? hidden : [],
+      pathOverridesB: isIconA ? [] : hidden,
+    }
+    const input = { svgContent, props, isIconA }
+    const contours = collectMedialRoofContoursForSvg(input)
+    expect(contours).toHaveLength(1)
+    expect(Math.max(...contours[0].outer.map((p) => p.x))).toBeCloseTo(11)
+    const group = buildSvgIconGroup({
+      ...input,
+      clipPlaneA: null,
+      clipPlaneB: null,
+    })
+    try {
+      expect(group.children.map((mesh) => mesh.userData.pathLayerId)).toEqual([
+        "cut:0",
+        "3:0",
+      ])
+      expect(group.children[0].userData.cutSourceLayerIds).toEqual([
+        "0:0",
+        "1:0",
+      ])
+      expect(group.children[1].position.z).toBeGreaterThan(
+        group.children[0].position.z
+      )
+    } finally {
+      disposeObjectTree(group)
+    }
+  }
+)
+
+it("positions animated layers exactly like a fresh build at the same depth", () => {
+  const input = {
+    svgContent: appendMaterialSymbolSlash(calendar).svgContent,
+    isIconA: true,
+    clipPlaneA: null,
+    clipPlaneB: null,
+  }
+  const next = { ...settings, extrusionDepth: 18, layerSpacing: 8 }
+  const animated = buildSvgIconGroup({ ...input, props: settings })
+  const rebuilt = buildSvgIconGroup({ ...input, props: next })
+  try {
+    const update = planSvgGroupDepthUpdate(animated, next)
+    expect(update).not.toBeNull()
+    update!()
+    expect(animated.children.map((mesh) => mesh.position.z)).toEqual(
+      rebuilt.children.map((mesh) => mesh.position.z)
+    )
+  } finally {
+    disposeObjectTree(animated)
+    disposeObjectTree(rebuilt)
+  }
+})

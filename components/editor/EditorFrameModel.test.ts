@@ -12,6 +12,15 @@ it.each([24, 30, 60])(
     expect(frames.at(-1)!.time + frames.at(-1)!.duration).toBe(1)
   }
 )
+it.each([30, 60])(
+  "avoids a zero-length frame at a rounded %s fps boundary",
+  (fps) => {
+    const frames = videoFrameSchedule(31 / fps, fps)
+    expect(frames).toHaveLength(31)
+    expect(frames.every((frame) => frame.duration > 0)).toBe(true)
+  }
+)
+
 it("preserves fractional duration with a partial last frame", () => {
   const frames = videoFrameSchedule(1.03, 24)
   expect(frames).toHaveLength(25)

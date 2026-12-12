@@ -1,30 +1,35 @@
 import type { EditorSnapshot } from "./EditorModel"
 import {
   createProjectMetadata,
-  editorProjectStorageKey,
-  EDITOR_RECENT_PROJECTS_KEY,
-  listPersistedEditorProjects,
   normalizeProjectName,
-  readCurrentEditorProjectId,
-  readPersistedEditorDocument,
-  readPersistedEditorProject,
+  projectCopyName,
   type EditorProjectMetadata,
-  type EditorProjectStore,
+} from "./EditorDocumentModel"
+import {
+  discardUnlistedProject,
+  readPersistedEditorProject,
   writeCurrentEditorProjectId,
   writeEditorProjectDocument,
   writeEditorProjectIndex,
-  writePersistedEditorDocument,
-} from "./EditorDocumentModel"
+} from "./ProjectRepository"
+import { type EditorProjectStore } from "./ProjectStorage"
+import { repairPendingProjectDeletion } from "./EditorProjectDeletion"
+import type { ProjectActionError } from "./EditorProjectStatus"
 import { createBlankEditorSnapshot } from "./EditorProjectModel"
 import type { MotionRecipe } from "./MotionRecipes"
 import { createEditorSnapshotFromRecipe } from "./RecipeModel"
 
-export type ProjectActivationKind = "create" | "switch" | "duplicate" | "import"
+export type ProjectActivationTarget =
+  | { kind: "switch" | "duplicate"; projectId: string }
+  | {
+      kind: "create" | "import"
+      incomingSnapshot: EditorSnapshot
+      incomingProject: EditorProjectMetadata
+    }
 
-export type ProjectActivationRequest = {
-  kind: ProjectActivationKind
-  incomingSnapshot: EditorSnapshot
-  incomingProject: EditorProjectMetadata
+export type ProjectActivationKind = ProjectActivationTarget["kind"]
+
+export type ProjectActivationRequest = ProjectActivationTarget & {
   outgoing: {
     snapshot: EditorSnapshot
     project: EditorProjectMetadata
@@ -39,41 +44,43 @@ export type ProjectActivationResult = {
   project: EditorProjectMetadata
 }
 
-export type ProjectPersistStatus = "restoring" | "saving" | "saved" | "error"
-
-export type ProjectActionKind = "create" | "duplicate" | "delete"
-
-export type ProjectActionError = {
-  surface: "projects-dialog"
-  action: ProjectActionKind
-  message: string
-}
-
 const persistOutgoingDocument = (
   outgoing: ProjectActivationRequest["outgoing"],
   incomingProjectId: string,
   store: EditorProjectStore
 ) => {
   if (outgoing.project.id === incomingProjectId) return
-  writeEditorProjectDocument(outgoing.snapshot, outgoing.project, store)
+  return writeEditorProjectDocument(outgoing.snapshot, outgoing.project, store)
+    .project
 }
 
-const isProjectListed = (projectId: string, store: EditorProjectStore) =>
-  listPersistedEditorProjects(store).some((project) => project.id === projectId)
+// Resolve the source under the storage lock. A Files dialog can have an
+// older copy of a project that another tab has renamed, edited or removed.
+const resolveActivationTarget = (request: ProjectActivationRequest) => {
+  if ("incomingSnapshot" in request)
+    return {
+      snapshot: request.incomingSnapshot,
+      project: request.incomingProject,
+    }
 
-const discardUnlistedProject = (
-  projectId: string,
-  store: EditorProjectStore
-) => {
-  if (isProjectListed(projectId, store)) return
-  store.removeItem(editorProjectStorageKey(projectId))
+  const source =
+    request.kind === "duplicate" &&
+    request.projectId === request.outgoing.project.id
+      ? request.outgoing
+      : readPersistedEditorProject(request.projectId, request.store)
+  if (!source) throw new Error("That project is no longer available.")
+  if (request.kind === "switch") return source
+  return {
+    snapshot: source.snapshot,
+    project: createProjectMetadata(projectCopyName(source.project.name)),
+  }
 }
 
 /**
  * Persist the incoming project and switch the stored current identity to it.
  * Writes happen in this order:
  * 1. outgoing document (identity unchanged)
- * 2. incoming document (identity unchanged)
+ * 2. incoming document for new projects only
  * 3. recent-project index (identity unchanged)
  * 4. current-project id last
  *
@@ -91,21 +98,21 @@ export const persistProjectActivation = (
       "Deletion cleanup is incomplete. Reopen Files to retry before switching projects."
     )
   const preserveOutgoing = request.preserveOutgoing !== false
-  const incomingId = request.incomingProject.id
-
-  if (preserveOutgoing) {
-    persistOutgoingDocument(request.outgoing, incomingId, store)
-  }
+  const target = resolveActivationTarget(request)
+  const incomingId = target.project.id
+  const outgoing = preserveOutgoing
+    ? persistOutgoingDocument(request.outgoing, incomingId, store)
+    : undefined
 
   let incomingWritten = false
   try {
-    const incomingDocument = writeEditorProjectDocument(
-      request.incomingSnapshot,
-      request.incomingProject,
-      store
-    )
-    incomingWritten = true
-    writeEditorProjectIndex(incomingDocument.project, store)
+    // Opening existing artwork must not invalidate another tab's revision.
+    const incomingDocument =
+      request.kind === "switch"
+        ? target
+        : writeEditorProjectDocument(target.snapshot, target.project, store)
+    incomingWritten = request.kind !== "switch"
+    writeEditorProjectIndex(incomingDocument.project, store, outgoing)
     writeCurrentEditorProjectId(incomingDocument.project.id, store)
 
     return {
@@ -199,197 +206,5 @@ export const createProjectFromTemplateAction = ({
             : "Could not create the project.",
       },
     }
-  }
-}
-
-export const canAutosaveProjectIdentity = (
-  projectId: string,
-  blockedIds: readonly string[]
-) => !blockedIds.includes(projectId)
-
-export const flushAutosaveIfAllowed = (
-  snapshot: EditorSnapshot,
-  project: EditorProjectMetadata,
-  blockedIds: readonly string[],
-  store: EditorProjectStore
-) => {
-  if (!canAutosaveProjectIdentity(project.id, blockedIds)) {
-    return { wrote: false, project }
-  }
-  return {
-    wrote: true,
-    project: writePersistedEditorDocument(snapshot, project, store),
-  }
-}
-
-export const PENDING_DELETION_KEY = "glyphrise.pending-deletion"
-
-// The journal is written before changing identity. Repair only deletes the old
-// document after the replacement became current, so an interrupted activation
-// cannot destroy the project the user still has open.
-export const repairPendingProjectDeletion = (store: EditorProjectStore) => {
-  try {
-    const raw = store.getItem(PENDING_DELETION_KEY)
-    if (!raw) return true
-    const { deletingId, replacementId } = JSON.parse(raw) as {
-      deletingId: string
-      replacementId: string
-    }
-    if (!deletingId || !replacementId || deletingId === replacementId)
-      return false
-    if (readCurrentEditorProjectId(store) !== replacementId) {
-      store.removeItem(PENDING_DELETION_KEY)
-      return true
-    }
-    const replacement = readPersistedEditorProject(replacementId, store)
-    if (!replacement) return false
-    const remaining = listPersistedEditorProjects(store).filter(
-      (p) => p.id !== deletingId && p.id !== replacementId
-    )
-    store.setItem(
-      EDITOR_RECENT_PROJECTS_KEY,
-      JSON.stringify([replacement.project, ...remaining])
-    )
-    store.removeItem(editorProjectStorageKey(deletingId))
-    store.removeItem(PENDING_DELETION_KEY)
-    return true
-  } catch {
-    return false
-  }
-}
-
-export const persistInactiveProjectDeletion = (
-  projectId: string,
-  store: EditorProjectStore
-) => {
-  if (!repairPendingProjectDeletion(store))
-    throw new Error("Deletion cleanup is incomplete. Reopen Files to retry.")
-  const replacementId = readCurrentEditorProjectId(store)
-  if (!replacementId || replacementId === projectId)
-    throw new Error("Open a replacement project before deleting this file.")
-  store.setItem(
-    PENDING_DELETION_KEY,
-    JSON.stringify({ deletingId: projectId, replacementId })
-  )
-  return {
-    cleanupComplete: repairPendingProjectDeletion(store),
-    projects: listPersistedEditorProjects(store),
-  }
-}
-
-export const persistCurrentProjectDeletion = ({
-  deleting,
-  replacement,
-  store,
-}: {
-  deleting: EditorProjectMetadata
-  replacement: {
-    snapshot: EditorSnapshot
-    project: EditorProjectMetadata
-  }
-  store: EditorProjectStore
-}): {
-  snapshot: EditorSnapshot
-  project: EditorProjectMetadata
-  blockedAutosaveIds: string[]
-  cleanupComplete: boolean
-} => {
-  const replacementListed = isProjectListed(replacement.project.id, store)
-  let replacementWritten = false
-
-  try {
-    const replacementDocument = writeEditorProjectDocument(
-      replacement.snapshot,
-      replacement.project,
-      store
-    )
-    replacementWritten = true
-    if (!repairPendingProjectDeletion(store))
-      throw new Error(
-        "Finish the previous deletion by reopening Files before deleting another project."
-      )
-    store.setItem(
-      PENDING_DELETION_KEY,
-      JSON.stringify({
-        deletingId: deleting.id,
-        replacementId: replacementDocument.project.id,
-      })
-    )
-    writeCurrentEditorProjectId(replacementDocument.project.id, store)
-    const blockedAutosaveIds = [deleting.id]
-    const cleanupComplete = repairPendingProjectDeletion(store)
-    return {
-      snapshot: replacementDocument.snapshot,
-      project: replacementDocument.project,
-      blockedAutosaveIds,
-      cleanupComplete,
-    }
-  } catch (error) {
-    if (
-      replacementWritten &&
-      !replacementListed &&
-      replacement.project.id !== deleting.id
-    ) {
-      discardUnlistedProject(replacement.project.id, store)
-    }
-    throw error
-  }
-}
-
-export const createProjectActionError = (
-  action: ProjectActionKind,
-  message: string
-): ProjectActionError => ({
-  surface: "projects-dialog",
-  action,
-  message,
-})
-
-export const projectsDialogErrorText = (
-  error: ProjectActionError | null | undefined
-) => (error?.surface === "projects-dialog" ? error.message : null)
-
-export const persistStatusAfterSuccessfulBackup = (
-  persistStatus: ProjectPersistStatus
-): ProjectPersistStatus => persistStatus
-
-export const applySuccessfulBackup = ({
-  persistStatus,
-  persistMessage,
-}: {
-  persistStatus: ProjectPersistStatus
-  persistMessage: string
-}) => ({
-  persistStatus: persistStatusAfterSuccessfulBackup(persistStatus),
-  persistMessage:
-    persistStatus === "error" ? persistMessage : "Copy downloaded.",
-})
-
-export const chooseDeletionReplacement = ({
-  deletingId,
-  store,
-  createBlank,
-}: {
-  deletingId: string
-  store: EditorProjectStore
-  createBlank: () => {
-    snapshot: EditorSnapshot
-    project: EditorProjectMetadata
-  }
-}) => {
-  const fallback = listPersistedEditorProjects(store)
-    .filter((project) => project.id !== deletingId)
-    .map((project) => readPersistedEditorProject(project.id, store))
-    .find((document) => document !== null)
-  return fallback ?? createBlank()
-}
-
-export const readRestoredEditorDocument = (store: EditorProjectStore) => {
-  const cleanupComplete = repairPendingProjectDeletion(store)
-  const document = readPersistedEditorDocument(store)
-  return {
-    cleanupComplete,
-    projectId: document?.project.id ?? readCurrentEditorProjectId(store),
-    document,
   }
 }

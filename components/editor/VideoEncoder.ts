@@ -186,7 +186,10 @@ export async function validateEncodedVideo(
       throw new Error("Encoded video has an incorrect frame sequence.")
     const sink = new VideoSampleSink(track)
     for (const index of new Set([0, Math.floor(count / 2), count - 1])) {
-      const sample = await sink.getSample(frames[index].time + 0.002)
+      const frame = frames[index]
+      const sample = await sink.getSample(
+        frame.time + Math.min(0.002, frame.duration / 2)
+      )
       if (!sample) throw new Error("The exported video could not be decoded.")
       sample.close()
     }

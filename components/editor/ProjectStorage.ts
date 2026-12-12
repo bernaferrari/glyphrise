@@ -1,18 +1,25 @@
-import type { EditorProjectStore } from "./EditorDocumentModel"
+export type EditorProjectStore = Pick<
+  Storage,
+  "getItem" | "setItem" | "removeItem"
+>
+
+export const EDITOR_CURRENT_PROJECT_KEY = "glyphrise.editor.current-project.v1"
+export const EDITOR_RECENT_PROJECTS_KEY = "glyphrise.editor.recent-projects.v1"
+export const EDITOR_PROJECT_KEY_PREFIX = "glyphrise.editor.project.v1."
+export const PENDING_DELETION_KEY = "glyphrise.pending-deletion"
 
 const DB_NAME = "glyphrise-projects"
 const DB_VERSION = 1
 const STORE_NAME = "kv"
 
-const PROJECT_KEY_PREFIX = "glyphrise.editor.project.v1."
 const METADATA_KEYS = new Set([
-  "glyphrise.editor.current-project.v1",
-  "glyphrise.editor.recent-projects.v1",
-  "glyphrise.pending-deletion",
+  EDITOR_CURRENT_PROJECT_KEY,
+  EDITOR_RECENT_PROJECTS_KEY,
+  PENDING_DELETION_KEY,
 ])
 
 const isManagedProjectKey = (key: string) =>
-  key.startsWith(PROJECT_KEY_PREFIX) || METADATA_KEYS.has(key)
+  key.startsWith(EDITOR_PROJECT_KEY_PREFIX) || METADATA_KEYS.has(key)
 
 type Operation<T> = (store: EditorProjectStore) => T
 
@@ -176,7 +183,7 @@ export async function createIndexedDbProjectStore(options?: {
         // Every library mutation updates its index. A matching index lets an
         // ordinary autosave reuse SVGs already in memory. Otherwise read the
         // current library while holding this transaction's write lock.
-        const indexKey = "glyphrise.editor.recent-projects.v1"
+        const indexKey = EDITOR_RECENT_PROJECTS_KEY
         const index = table.get(indexKey)
         index.onsuccess = () => {
           base = cache
@@ -226,7 +233,7 @@ export async function createIndexedDbProjectStore(options?: {
       const value = legacyStorage.getItem(key)
       if (
         value !== null &&
-        (key.startsWith(PROJECT_KEY_PREFIX) || !cache.has(key))
+        (key.startsWith(EDITOR_PROJECT_KEY_PREFIX) || !cache.has(key))
       )
         entries.set(key, value)
     }
@@ -243,7 +250,7 @@ export async function createIndexedDbProjectStore(options?: {
       }
       for (const [key, value] of entries) {
         if (
-          key.startsWith(PROJECT_KEY_PREFIX) &&
+          key.startsWith(EDITOR_PROJECT_KEY_PREFIX) &&
           projectStore.getItem(key) === value &&
           legacyStorage.getItem(key) === value
         )

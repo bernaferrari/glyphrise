@@ -2,10 +2,7 @@ import * as THREE from "three"
 import { gradientStopsFromFill } from "./SvgColor"
 import {
   ICON_VIEWBOX_SIZE,
-  SVG_PATH_LAYER_GAP_MIN,
-  SVG_PATH_LAYER_GAP_RATIO,
   GLYPHRISE_SLASH_DEPTH_RATIO,
-  GLYPHRISE_SLASH_FORWARD_RATIO,
   applySvgModelScale,
 } from "./SvgSceneUtils"
 import { applyIconGradientUvs, iconGradientTexture } from "./SvgGradientTexture"
@@ -34,8 +31,12 @@ import {
   type ParsedSvgPath,
   type ParsedSvgShapes,
 } from "./SvgParsing"
-import type { SvgCanvasProps } from "./SvgTypes"
-import { registerSvgGroupDepth, type SvgDepthLayer } from "./SvgModelDepth"
+import type { PathOverride, SvgCanvasProps } from "./SvgTypes"
+import {
+  createLayerOffset,
+  registerSvgGroupDepth,
+  type SvgDepthLayer,
+} from "./SvgModelDepth"
 
 const isGlyphriseSlashPath = (path: ParsedSvgPath) =>
   (
@@ -43,6 +44,38 @@ const isGlyphriseSlashPath = (path: ParsedSvgPath) =>
       | { getAttribute?: (name: string) => string | null }
       | undefined
   )?.getAttribute?.("data-glyphrise-slash") === "true"
+
+const indexOverrides = (props: SvgCanvasProps, isIconA: boolean) => {
+  const overrides = isIconA ? props.pathOverridesA : props.pathOverridesB
+  return new Map((overrides ?? []).map((override) => [override.id, override]))
+}
+
+// Worker preparation and mesh construction must weld the same visible layers.
+// Slash overlays stay separate so the renderer can move them forward.
+function collectCutBody(
+  { paths, shapesByPath }: ParsedSvgShapes,
+  overrides: ReadonlyMap<string, PathOverride>
+) {
+  const sourceLayerIds: string[] = []
+  const shapes: THREE.Shape[] = []
+  let firstPath: ParsedSvgPath | undefined
+  for (const [pathIndex, path] of paths.entries()) {
+    if (isGlyphriseSlashPath(path)) continue
+    for (const [shapeIndex, shape] of shapesByPath[pathIndex].entries()) {
+      const id = `${pathIndex}:${shapeIndex}`
+      if (overrides.get(id)?.visible === false) continue
+      firstPath ??= path
+      sourceLayerIds.push(id)
+      shapes.push(shape)
+    }
+  }
+  if (!firstPath) return null
+  return {
+    firstPath,
+    sourceLayerIds,
+    shapes: shapes.length > 1 ? unionOverlappingSvgShapes(shapes) : shapes,
+  }
+}
 
 /**
  * Extracts the welded shape contours that need straight-skeleton roofs for a
@@ -67,23 +100,9 @@ export const collectMedialRoofContoursForSvg = ({
   } catch {
     return []
   }
-  const overrides = isIconA ? props.pathOverridesA : props.pathOverridesB
-  const overrideByLayerId = new Map(
-    (overrides ?? []).map((override) => [override.id, override])
-  )
-  const collected: THREE.Shape[] = []
-  parsedSvg.paths.forEach((path, pathIndex) => {
-    if (isGlyphriseSlashPath(path)) return
-    parsedSvg.shapesByPath[pathIndex].forEach((shape, shapeIndex) => {
-      const override = overrideByLayerId.get(`${pathIndex}:${shapeIndex}`)
-      if (override && !override.visible) return
-      collected.push(shape)
-    })
-  })
-  if (collected.length === 0) return []
-  const welded =
-    collected.length > 1 ? unionOverlappingSvgShapes(collected) : collected
-  return welded
+  const body = collectCutBody(parsedSvg, indexOverrides(props, isIconA))
+  if (!body) return []
+  return body.shapes
     .map((shape) =>
       extractShapeMedialRoofContours(shape, baseExtrude.curveSegments)
     )
@@ -119,30 +138,15 @@ export const buildSvgIconGroup = ({
   const centerOffset = new THREE.Vector3()
   const pendingLayerScales: Array<{
     mesh: THREE.Mesh
-    scale: NonNullable<SvgCanvasProps["pathOverridesA"]>[number]["scale"]
+    scale: PathOverride["scale"]
   }> = []
   const baseExtrude = svgExtrudeBaseSettings(props)
   const depthLayers: SvgDepthLayer[] = []
-  const layerSpacing = finiteNumber(props.layerSpacing, 0)
-  // Separate SVG paths are nudged forward to avoid z-fighting between
-  // stacked coplanar fills. Disconnected pieces of one compound path share
-  // a plane; otherwise repeated details become a staircase in depth.
-  // The depth-proportional term exists for
-  // layered/colored looks, but under cut finishes the icon must read as ONE
-  // carved solid — scaling the gap with extrusion depth visibly pushes upper
-  // shapes (e.g. a database icon's top ring) in front of the body, so cut
-  // finishes keep only the constant anti-z-fight epsilon. Explicit layer
-  // spacing still applies.
-  const pathLayerGap =
-    pathCount > 1
-      ? Math.max(
-          SVG_PATH_LAYER_GAP_MIN,
-          baseExtrude.crownEnabled
-            ? 0
-            : baseExtrude.depth * SVG_PATH_LAYER_GAP_RATIO,
-          layerSpacing * 0.06
-        )
-      : 0
+  const offsetFor = createLayerOffset(
+    baseExtrude,
+    pathCount,
+    props.layerSpacing
+  )
 
   const clippingPlanes: THREE.Plane[] = []
   const isWipeActive =
@@ -163,10 +167,7 @@ export const buildSvgIconGroup = ({
   )
 
   let layerOrder = 0
-  const overrides = isIconA ? props.pathOverridesA : props.pathOverridesB
-  const overrideByLayerId = new Map(
-    (overrides ?? []).map((override) => [override.id, override])
-  )
+  const overrideByLayerId = indexOverrides(props, isIconA)
   const gradientType = props.gradientType ?? "linear"
   const gradientStops = gradientStopsFromFill(
     isIconA ? props.colorAStops : props.colorBStops,
@@ -184,36 +185,11 @@ export const buildSvgIconGroup = ({
       )
     : null
 
-  // Under cut finishes every visible shape across all paths is welded into
-  // one region before roofing: overlapping or abutting strokes then share a
-  // single skeleton roof whose ridges meet in real junction gables, instead
-  // of two finished solids interpenetrating ("pillars glued together, no
-  // concrete"). The union also removes the need for any per-layer z gap.
   const wantsMedialRoof =
     baseExtrude.crownEnabled && baseExtrude.crownMode === "medial"
-  const cutSourcePaths: ParsedSvgPath[] = []
-  const cutSourceLayerIds: string[] = []
-  let cutBodyShapes: THREE.Shape[] | null = null
-  if (wantsMedialRoof) {
-    const collected: THREE.Shape[] = []
-    paths.forEach((path, pathIndex) => {
-      const isSlashOverlay = isGlyphriseSlashPath(path)
-      if (isSlashOverlay) return
-      shapesByPath[pathIndex].forEach((shape, shapeIndex) => {
-        const layerId = `${pathIndex}:${shapeIndex}`
-        const override = overrideByLayerId.get(layerId)
-        if (override && !override.visible) return
-        cutSourcePaths.push(path)
-        cutSourceLayerIds.push(layerId)
-        collected.push(shape)
-      })
-    })
-    if (collected.length > 0) {
-      cutBodyShapes =
-        collected.length > 1 ? unionOverlappingSvgShapes(collected) : collected
-    }
-  }
-  const cutBodyPath = cutSourcePaths.length > 0 ? cutSourcePaths[0] : null
+  const body = wantsMedialRoof
+    ? collectCutBody(parsedSvg, overrideByLayerId)
+    : null
 
   // Precompute every welded shape's skeleton roof so the chisel pitch can be
   // derived from the combined ridge statistics. One shared pitch keeps all
@@ -221,9 +197,9 @@ export const buildSvgIconGroup = ({
   // their medial ridge lines at the same angle, like the reference numbers.
   const medialRoofByShape = new Map<THREE.Shape, SkeletonRoofResult | null>()
   let sharedRoofPitch: MedialRoofPitch | null = null
-  if (cutBodyShapes) {
+  if (body) {
     const ridgeHeightsByShape: number[][] = []
-    cutBodyShapes.forEach((shape) => {
+    body.shapes.forEach((shape) => {
       const roof = computeShapeMedialRoof(shape, baseExtrude.curveSegments)
       medialRoofByShape.set(shape, roof)
       if (roof) ridgeHeightsByShape.push(collectRoofRidgeHeights(roof))
@@ -235,187 +211,127 @@ export const buildSvgIconGroup = ({
     )
   }
 
-  const applyGradient = (geometry: THREE.BufferGeometry) => {
+  // Allocate a material only once the shape has produced usable geometry.
+  const addLayer = ({
+    shape,
+    path,
+    layerId,
+    materialOrder,
+    renderOrder,
+    isSlashOverlay,
+    override,
+  }: {
+    shape: THREE.Shape
+    path: ParsedSvgPath
+    layerId: string
+    renderOrder: number
+    materialOrder: number
+    isSlashOverlay: boolean
+    override?: PathOverride
+  }) => {
+    const points = shape.getPoints(12)
+    if (
+      points.length < 2 ||
+      points.some((pt) => !Number.isFinite(pt.x) || !Number.isFinite(pt.y))
+    )
+      return null
+    const shapeSize = new THREE.Box2()
+      .setFromPoints(points)
+      .getSize(new THREE.Vector2())
+    if (!Number.isFinite(shapeSize.x) || !Number.isFinite(shapeSize.y))
+      return null
+    const depthMultiplier = Math.max(
+      0.02,
+      finiteNumber(override?.depthMultiplier ?? 1, 1)
+    )
+    const result = createSvgShapeGeometry({
+      shape,
+      shapeSize,
+      baseExtrude,
+      depthMultiplier,
+      bevelEnabled: props.bevelEnabled,
+      slashDepthRatio: GLYPHRISE_SLASH_DEPTH_RATIO,
+      isSlashOverlay,
+      medialRoofPlan: wantsMedialRoof
+        ? { roof: medialRoofByShape.get(shape) ?? null, pitch: sharedRoofPitch }
+        : undefined,
+    })
+    if (!result) return null
+    const { geometry, extrude } = result
     applyIconGradientUvs(geometry, iconBounds)
+    const color =
+      override?.color ||
+      (path.color
+        ? `#${path.color.getHexString()}`
+        : isIconA
+          ? props.colorA
+          : props.colorB)
+    const material = createSvgPathMaterial({
+      props,
+      color,
+      isIconA,
+      isCrossfade,
+      gradientMap,
+      layerOrder: materialOrder,
+      isSlashOverlay,
+      clippingPlanes,
+    })
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.userData.pathLayerId = layerId
+    mesh.userData.iconColorRole = isIconA ? "a" : "b"
+    mesh.renderOrder = isSlashOverlay ? 100 + renderOrder : renderOrder
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    if (override?.scale)
+      pendingLayerScales.push({ mesh, scale: override.scale })
+    group.add(mesh)
+    return { mesh, shape, shapeSize, depthMultiplier, isSlashOverlay, extrude }
   }
 
-  // The welded cut body renders as one solid: every piece at z = 0 with one
-  // material. Per-layer color/scale overrides do not apply here (visibility
-  // already filtered the union input); the slash overlay still renders via
-  // the regular path loop below.
-  if (cutBodyShapes && cutBodyPath) {
-    const bodyColor = cutBodyPath.color
-      ? `#${cutBodyPath.color.getHexString()}`
-      : isIconA
-        ? props.colorA
-        : props.colorB
-    cutBodyShapes.forEach((shape, shapeIndex) => {
-      const shapePts = shape.getPoints(12)
-      if (
-        shapePts.length < 2 ||
-        shapePts.some((pt) => !Number.isFinite(pt.x) || !Number.isFinite(pt.y))
-      ) {
-        return
-      }
-      const shapeBox = new THREE.Box2().setFromPoints(shapePts)
-      const shapeSize = new THREE.Vector2()
-      shapeBox.getSize(shapeSize)
-      if (!Number.isFinite(shapeSize.x) || !Number.isFinite(shapeSize.y)) {
-        return
-      }
-
-      const shapeGeometry = createSvgShapeGeometry({
+  // A carved body uses a single material at z=0. The union already accounts
+  // for visibility and no longer has one-to-one source paths for depth edits.
+  if (body) {
+    body.shapes.forEach((shape, shapeIndex) => {
+      const layer = addLayer({
         shape,
-        shapeSize,
-        baseExtrude,
-        depthMultiplier: 1,
-        bevelEnabled: props.bevelEnabled,
-        slashDepthRatio: GLYPHRISE_SLASH_DEPTH_RATIO,
+        path: body.firstPath,
+        layerId: `cut:${shapeIndex}`,
+        materialOrder: layerOrder,
+        renderOrder: layerOrder,
         isSlashOverlay: false,
-        medialRoofPlan: {
-          roof: medialRoofByShape.get(shape) ?? null,
-          pitch: sharedRoofPitch,
-        },
       })
-      if (!shapeGeometry) return
-
-      const { geometry } = shapeGeometry
-      applyGradient(geometry)
-
-      const mesh = new THREE.Mesh(
-        geometry,
-        createSvgPathMaterial({
-          props,
-          color: bodyColor,
-          isIconA,
-          isCrossfade,
-          gradientMap,
-          layerOrder,
-          isSlashOverlay: false,
-          clippingPlanes,
-        })
-      )
-      mesh.userData.cutSourceLayerIds = cutSourceLayerIds
-      mesh.userData.pathLayerId = `cut:${shapeIndex}`
-      mesh.userData.iconColorRole = isIconA ? "a" : "b"
-      mesh.position.z = 0
-      mesh.renderOrder = layerOrder
-      mesh.castShadow = true
-      mesh.receiveShadow = true
-      group.add(mesh)
+      if (!layer) return
+      layer.mesh.userData.cutSourceLayerIds = body.sourceLayerIds
       layerOrder += 1
     })
   }
 
   paths.forEach((path, pathIndex) => {
     const isSlashOverlay = isGlyphriseSlashPath(path)
-
-    shapesByPath[pathIndex].forEach((shape, shapeIndex) => {
-      // The welded cut body already rendered every non-slash shape.
-      if (cutBodyShapes && !isSlashOverlay) {
-        layerOrder += 1
-        return
-      }
+    // Preserve the source order even for hidden or welded pieces.
+    for (const [shapeIndex, shape] of shapesByPath[pathIndex].entries()) {
+      const renderOrder = layerOrder++
+      if (body && !isSlashOverlay) continue
       const layerId = `${pathIndex}:${shapeIndex}`
       const override = overrideByLayerId.get(layerId)
-
-      const isVisible = override ? override.visible : true
-      if (!isVisible) {
-        layerOrder += 1
-        return
-      }
-
-      const customColor =
-        override?.color ||
-        (path.color
-          ? `#${path.color.getHexString()}`
-          : isIconA
-            ? props.colorA
-            : props.colorB)
-      const depthMultiplier = Math.max(
-        0.02,
-        finiteNumber(override ? override.depthMultiplier : 1.0, 1.0)
-      )
-      const pathMaterial = createSvgPathMaterial({
-        props,
-        color: customColor,
-        isIconA,
-        isCrossfade,
-        gradientMap,
-        layerOrder: pathIndex,
-        isSlashOverlay,
-        clippingPlanes,
-      })
-
-      const shapePts = shape.getPoints(12)
-      if (
-        shapePts.length < 2 ||
-        shapePts.some((pt) => !Number.isFinite(pt.x) || !Number.isFinite(pt.y))
-      ) {
-        layerOrder += 1
-        return
-      }
-
-      const shapeBox = new THREE.Box2().setFromPoints(shapePts)
-      const shapeSize = new THREE.Vector2()
-      shapeBox.getSize(shapeSize)
-      if (!Number.isFinite(shapeSize.x) || !Number.isFinite(shapeSize.y)) {
-        layerOrder += 1
-        return
-      }
-
-      const shapeGeometry = createSvgShapeGeometry({
+      if (override?.visible === false) continue
+      const layer = addLayer({
         shape,
-        shapeSize,
-        baseExtrude,
-        depthMultiplier,
-        bevelEnabled: props.bevelEnabled,
-        slashDepthRatio: GLYPHRISE_SLASH_DEPTH_RATIO,
+        path,
+        layerId,
+        materialOrder: pathIndex,
+        renderOrder,
         isSlashOverlay,
-        medialRoofPlan: wantsMedialRoof
-          ? {
-              roof: medialRoofByShape.get(shape) ?? null,
-              pitch: sharedRoofPitch,
-            }
-          : undefined,
+        override,
       })
-      if (!shapeGeometry) {
-        layerOrder += 1
-        return
-      }
-
-      const { geometry, extrude } = shapeGeometry
-      applyGradient(geometry)
-
-      const mesh = new THREE.Mesh(geometry, pathMaterial)
-      depthLayers.push({
-        mesh,
-        shape,
-        shapeSize,
-        depthMultiplier,
-        isSlashOverlay,
+      if (!layer) continue
+      depthLayers.push({ ...layer, pathIndex })
+      layer.mesh.position.z = offsetFor(
         pathIndex,
-        extrude,
-      })
-      mesh.userData.pathLayerId = layerId
-      mesh.userData.iconColorRole = isIconA ? "a" : "b"
-      mesh.position.z = isSlashOverlay
-        ? baseExtrude.depth / 2 +
-          extrude.shapeDepth / 2 +
-          pathLayerGap +
-          baseExtrude.depth * GLYPHRISE_SLASH_FORWARD_RATIO
-        : pathIndex * pathLayerGap
-      mesh.renderOrder = isSlashOverlay ? 100 + layerOrder : layerOrder
-      mesh.castShadow = true
-      mesh.receiveShadow = true
-
-      if (override?.scale) {
-        pendingLayerScales.push({ mesh, scale: override.scale })
-      }
-
-      group.add(mesh)
-      layerOrder += 1
-    })
+        isSlashOverlay,
+        layer.extrude.shapeDepth
+      )
+    }
   })
 
   cacheInnerGeometryElements(group)

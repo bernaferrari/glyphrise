@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest"
-import type { EditorSnapshot } from "./EditorModel"
 import {
-  createProjectMetadata,
+  validSnapshot,
+  createMemoryStorage,
+  failingStore,
+} from "./projectTestFixtures"
+import { createProjectMetadata } from "./EditorDocumentModel"
+import {
   editorProjectStorageKey,
   listPersistedEditorProjects,
   readCurrentEditorProjectId,
   readPersistedEditorProject,
   writePersistedEditorDocument,
-  type EditorProjectStore,
-} from "./EditorDocumentModel"
+} from "./ProjectRepository"
 import { createProjectFromTemplateAction } from "./EditorProjectActivation"
 import { MOTION_RECIPES } from "./MotionRecipes"
 import { createBlankEditorSnapshot } from "./EditorProjectModel"
@@ -16,109 +19,6 @@ import { createEditorSnapshotFromRecipe } from "./RecipeModel"
 import { createStarterEditorSnapshot } from "./StarterProjectModel"
 import { evaluateMorphRenderState } from "./useMorphRenderState"
 import { interpolateLightPositionKeyframes } from "./KeyframeInterpolationModel"
-
-const validSnapshot = (fillColor: string): EditorSnapshot => ({
-  activeRecipeId: null,
-  shapes: [
-    {
-      id: "clip-1",
-      time: 0,
-      iconId: "heart",
-      iconName: "Heart",
-      svgContent: `<svg viewBox="0 0 24 24"><path d="M0 0h10v10H0z"/></svg>`,
-      color: "#ffaa00",
-      colorSecondary: "#000000",
-      easing: "ease-in-out",
-      transitionType: "fade",
-      wipeDirection: { x: 0, y: 0 },
-    },
-  ],
-  duration: 5,
-  materialPreset: "chrome",
-  materialSettings: {
-    roughness: 0.2,
-    metalness: 0.5,
-    reflectance: 0.8,
-    clearcoat: 0.4,
-    clearcoatRoughness: 0.1,
-    transmission: 0,
-    thickness: 0.4,
-    emissiveIntensity: 0,
-  },
-  materialKeyframes: [],
-  extrusionDepth: 18,
-  bevelEnabled: true,
-  bevelThickness: 0.12,
-  bevelSize: 0.06,
-  bevelSegments: 4,
-  geometryQuality: 0.045,
-  qualityKeyframes: [],
-  layerSpacing: 0.16,
-  innerElementScale: { x: 1, y: 1, z: 1 },
-  innerScaleKeyframes: [],
-  objectScale: 1.4,
-  objectScaleAxes: { x: 1, y: 1, z: 1 },
-  moveOffset: { x: 2, y: 0, z: 0 },
-  moveKeyframes: [],
-  enableGradient: false,
-  fillMode: "solid",
-  fillColor,
-  fillColorSecondary: "#000000",
-  fillGradientType: "linear",
-  fillStops: [],
-  fillKeyframes: [],
-  rotationOffset: { x: 10, y: 0, z: 0 },
-  rotationAxisKeyframes: [],
-  keyLightColor: "#ffffff",
-  keyLightIntensity: 1,
-  keyLightPosition: { x: 5, y: 5, z: 4 },
-  keyLightSoftness: 0.35,
-  keyLightPositionKeyframes: [],
-  tracks: [],
-})
-
-const createMemoryStorage = (): EditorProjectStore & Storage => {
-  const values = new Map<string, string>()
-  return {
-    get length() {
-      return values.size
-    },
-    clear: () => values.clear(),
-    getItem: (key) => values.get(key) ?? null,
-    key: (index) => [...values.keys()][index] ?? null,
-    removeItem: (key) => {
-      values.delete(key)
-    },
-    setItem: (key, value) => {
-      values.set(key, String(value))
-    },
-  }
-}
-
-const cloneStorage = (source: EditorProjectStore): EditorProjectStore => {
-  const next = createMemoryStorage()
-  for (let index = 0; index < (source as Storage).length; index += 1) {
-    const key = (source as Storage).key(index)
-    if (!key) continue
-    const value = source.getItem(key)
-    if (value !== null) next.setItem(key, value)
-  }
-  return next
-}
-
-const failingStore = (source: EditorProjectStore, failOnWrite: number) => {
-  const store = cloneStorage(source)
-  let writes = 0
-  const setItem = store.setItem.bind(store)
-  store.setItem = (key, value) => {
-    writes += 1
-    if (writes === failOnWrite) {
-      throw new Error(`storage write ${failOnWrite} failed`)
-    }
-    setItem(key, value)
-  }
-  return store
-}
 
 describe("createProjectFromTemplateAction", () => {
   it("keeps the bell moving through the end of its loop", () => {
@@ -215,7 +115,7 @@ describe("createProjectFromTemplateAction", () => {
     const outgoing = { snapshot: customized, project: previous }
 
     for (let failOnWrite = 1; failOnWrite <= 4; failOnWrite += 1) {
-      const store = failingStore(baseline, failOnWrite)
+      const store = failingStore(baseline, { failOnWrite })
       const failed = createProjectFromTemplateAction({
         baseSnapshot: customized,
         recipe,

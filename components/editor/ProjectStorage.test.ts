@@ -1,23 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { createIndexedDbProjectStore } from "./ProjectStorage"
 
-const createMemoryStorage = (): Storage => {
-  const map = new Map<string, string>()
-  return {
-    get length() {
-      return map.size
-    },
-    key: (index) => [...map.keys()][index] ?? null,
-    getItem: (key) => map.get(key) ?? null,
-    setItem: (key, value) => {
-      map.set(key, value)
-    },
-    removeItem: (key) => {
-      map.delete(key)
-    },
-    clear: () => map.clear(),
-  }
-}
+import { createMemoryStorage } from "./projectTestFixtures"
 
 const createFakeIndexedDb = () => {
   const tables = new Map<string, Map<string, string>>()

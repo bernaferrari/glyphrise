@@ -75,6 +75,11 @@ Enable **Auto-key** to start keyframing a property that has no animation yet.
 | **WebM / MP4** | The animated timeline at 24, 30, or 60 fps on a solid background. Available container formats depend on your browser and WebCodecs support. |
 | **GLB**        | A binary glTF file with geometry, textures, PBR materials, and supported transform/depth animation. Wipes and custom shaders are omitted.   |
 
+For a PNG sprite sheet, choose **Frames** in the image settings. Glyphrise
+samples one loop without repeating the first frame at the end. Each cell is
+at least 64 px per side. Check the output dimensions shown in the dialog if
+the cells don’t divide evenly into the requested size.
+
 **Code exports** provide a React Three Fiber component or an Android Filament
 viewer starter. The React component includes timing, transforms, wipes, colors,
 and lighting, with simplified mesh gradients and custom finishes. The Android
@@ -101,3 +106,19 @@ For SVG imports, use a `viewBox`, outline text, expand strokes, and flatten
 effects. Plain paths, basic shapes, and groups work best. Filters, masks,
 embedded images, external references, and other unsupported SVG content are
 rejected. Imports are sanitized before use.
+
+## Run locally
+
+Use Node.js 24 and pnpm 11 to match CI. From the project root, run
+`pnpm install --frozen-lockfile` and then `pnpm dev`. Open
+[localhost:3000](http://localhost:3000).
+
+Run `pnpm test`, `pnpm typecheck`, `pnpm lint`, and `pnpm format:check`
+to check a change. Use `pnpm build` to check the production build.
+
+The browser tests use Google Chrome. If it’s missing, run
+`pnpm exec playwright install chrome`. Stop the development server before
+running `pnpm test:e2e`. Playwright starts its own Next.js server on port 3107.
+
+See the [maintenance guide](docs/maintenance.md) for project storage, autosave,
+SVG geometry, and the tests that cover each area.

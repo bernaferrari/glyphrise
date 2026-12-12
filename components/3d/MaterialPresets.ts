@@ -704,7 +704,8 @@ export function createThreeMaterial(
     if (spec.iridescence) {
       physical.iridescence = spec.iridescence.amount
       physical.iridescenceIOR = spec.iridescence.ior
-      physical.iridescenceThicknessRange = spec.iridescence.range
+      physical.iridescenceThicknessMinimum = spec.iridescence.range[0]
+      physical.iridescenceThicknessMaximum = spec.iridescence.range[1]
     }
     if (spec.anisotropy) {
       physical.anisotropy = spec.anisotropy.amount

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { readCurrentEditorProjectId } from "./EditorDocumentModel"
+import { readCurrentEditorProjectId } from "./ProjectRepository"
 import type { EditorDocumentStore } from "./EditorDocumentStore"
 import type { EditorSnapshot } from "./EditorModel"
 

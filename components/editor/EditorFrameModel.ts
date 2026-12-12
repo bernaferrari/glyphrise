@@ -126,7 +126,11 @@ export function evaluateExportFrame(
 
 /** [0, duration): no duplicated loop endpoint; a final partial frame fills the interval. */
 export function videoFrameSchedule(duration: number, fps: number) {
-  return Array.from({ length: Math.ceil(duration * fps) }, (_, index) => ({
+  // Multiplication can round above an integer (e.g. 31 / 30 * 30).
+  // Compare the candidate timestamp with the endpoint in seconds.
+  const wholeFrames = Math.floor(duration * fps)
+  const length = wholeFrames / fps < duration ? wholeFrames + 1 : wholeFrames
+  return Array.from({ length }, (_, index) => ({
     time: index / fps,
     duration: Math.min(1 / fps, duration - index / fps),
   }))

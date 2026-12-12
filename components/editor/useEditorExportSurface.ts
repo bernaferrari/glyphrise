@@ -62,14 +62,23 @@ export function useEditorExportSurface({
     ambientColor,
     rimLightColor,
   } = previewState
+  const evaluateDocument = useMemo(
+    () => createDocumentFrameEvaluator(snapshot),
+    [snapshot]
+  )
   const scene = useMemo(
     () =>
-      createExportSceneSnapshot(
-        snapshot,
-        createDocumentFrameEvaluator(snapshot)(currentTime),
-        { ambientIntensity, rimLightIntensity }
-      ),
-    [ambientIntensity, currentTime, rimLightIntensity, snapshot]
+      createExportSceneSnapshot(snapshot, evaluateDocument(currentTime), {
+        ambientIntensity,
+        rimLightIntensity,
+      }),
+    [
+      ambientIntensity,
+      currentTime,
+      evaluateDocument,
+      rimLightIntensity,
+      snapshot,
+    ]
   )
   const previewKey = useMemo(
     // Opening export starts a fresh capture, including the latest zoom.
@@ -120,9 +129,15 @@ export function useEditorExportSurface({
       // The preview stays mounted through the dialog's exit animation; a
       // capture then would flash an export-sized frame on the live canvas.
       if (!isExportOpen) return Promise.reject(new Error("Export is closed."))
+      const request = cancelRequestRef.current
+      const checkOpen = () => {
+        if (request !== cancelRequestRef.current)
+          throw new Error("Export is closed.")
+      }
       const promise = capturesRef.current
         .catch(() => {})
         .then(async () => {
+          checkOpen()
           const canvas = canvasRef.current
           if (!canvas)
             throw new Error("The 3D preview is not ready to export yet.")
@@ -136,12 +151,16 @@ export function useEditorExportSurface({
           }
           if (settings.frames <= 1) return canvas.exportPng(options)
           canvas.commitRotationEdit()
+          const evaluate = createFrameEvaluator()
           return renderFrameSheet({
             canvas,
             sheet: settings,
             options,
             duration: snapshot.duration,
-            evaluateFrame: createFrameEvaluator(),
+            evaluateFrame: (time) => {
+              checkOpen()
+              return evaluate(time)
+            },
           })
         })
       capturesRef.current = promise

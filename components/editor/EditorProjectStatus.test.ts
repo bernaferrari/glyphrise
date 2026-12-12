@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest"
 import {
   applySuccessfulBackup,
   createProjectActionError,
-  persistStatusAfterSuccessfulBackup,
   projectsDialogErrorText,
-} from "./EditorProjectActivation"
+} from "./EditorProjectStatus"
 
 describe("project save and action status", () => {
   it("does not report local persist as saved after a successful download", () => {
@@ -14,7 +13,6 @@ describe("project save and action status", () => {
     })
     expect(afterError.persistStatus).toBe("error")
     expect(afterError.persistMessage).toBe("Autosave failed: quota exceeded")
-    expect(persistStatusAfterSuccessfulBackup("error")).toBe("error")
 
     const afterSaved = applySuccessfulBackup({
       persistStatus: "saved",

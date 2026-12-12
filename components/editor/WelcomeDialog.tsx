@@ -117,9 +117,9 @@ function StarterCarousel({
   )
   const [dragging, setDragging] = useState(false)
   const suppressClickRef = useRef(false)
-  const selectedIdRef = useRef(selectedId)
-  selectedIdRef.current = selectedId
-  const scrollTo = (id: string) =>
+  const scrollingTo = useRef<string | null>(null)
+  const scrollTo = (id: string) => {
+    scrollingTo.current = id
     trackRef.current
       ?.querySelector<HTMLElement>(`[data-starter="${id}"]`)
       ?.scrollIntoView({
@@ -127,6 +127,20 @@ function StarterCarousel({
         block: "nearest",
         inline: "center",
       })
+  }
+  const nearestStarter = (track: HTMLElement) => {
+    const middle = track.scrollLeft + track.clientWidth / 2
+    let nearest = selectedId
+    let distance = Infinity
+    for (const card of track.querySelectorAll<HTMLElement>("[data-starter]")) {
+      const center = card.offsetLeft + card.offsetWidth / 2
+      if (Math.abs(center - middle) < distance) {
+        distance = Math.abs(center - middle)
+        nearest = card.dataset.starter!
+      }
+    }
+    return nearest
+  }
   const index = STARTERS.findIndex((starter) => starter.id === selectedId)
   // For anyone who'd rather tap than swipe.
   const go = (step: number) => {
@@ -149,8 +163,22 @@ function StarterCarousel({
               ? "cursor-grabbing snap-none scroll-auto"
               : "pointer-fine:cursor-grab"
           )}
+          onWheel={() => {
+            scrollingTo.current = null
+          }}
           onPointerDown={(event) => {
+            const target = scrollingTo.current
+            scrollingTo.current = null
             if (event.pointerType !== "mouse" || event.button !== 0) return
+            // Finish an arrow navigation before measuring the drag origin.
+            if (target)
+              event.currentTarget
+                .querySelector<HTMLElement>(`[data-starter="${target}"]`)
+                ?.scrollIntoView({
+                  behavior: "instant",
+                  block: "nearest",
+                  inline: "center",
+                })
             dragRef.current = {
               x: event.clientX,
               left: event.currentTarget.scrollLeft,
@@ -176,29 +204,29 @@ function StarterCarousel({
             setDragging(false)
             suppressClickRef.current = true
             window.setTimeout(() => (suppressClickRef.current = false))
-            // Snap back on after the drag, landing on the chosen card.
-            requestAnimationFrame(() => scrollTo(selectedIdRef.current))
+            // The last scroll event can arrive after pointerup.
+            const nearest = nearestStarter(event.currentTarget)
+            onSelect(nearest)
+            scrollTo(nearest)
             event.currentTarget.releasePointerCapture(event.pointerId)
           }}
           onClickCapture={(event) => {
             // A drag that ends on a card isn't a tap on it.
             if (suppressClickRef.current) event.stopPropagation()
           }}
+          onPointerCancel={() => {
+            dragRef.current = null
+            setDragging(false)
+          }}
+          onScrollEnd={(event) => {
+            // A previous snap can finish after the next navigation starts.
+            if (scrollingTo.current === nearestStarter(event.currentTarget))
+              scrollingTo.current = null
+          }}
           onScroll={(event) => {
-            // The card nearest the middle is the choice.
-            const track = event.currentTarget
-            const middle = track.scrollLeft + track.clientWidth / 2
-            let nearest = selectedId
-            let distance = Infinity
-            for (const card of track.querySelectorAll<HTMLElement>(
-              "[data-starter]"
-            )) {
-              const center = card.offsetLeft + card.offsetWidth / 2
-              if (Math.abs(center - middle) < distance) {
-                distance = Math.abs(center - middle)
-                nearest = card.dataset.starter!
-              }
-            }
+            // Intermediate cards during arrow navigation aren't selections.
+            if (scrollingTo.current) return
+            const nearest = nearestStarter(event.currentTarget)
             if (nearest !== selectedId) onSelect(nearest)
           }}
         >

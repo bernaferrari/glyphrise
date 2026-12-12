@@ -98,6 +98,10 @@ it("reuses captures without serializing the document and invalidates every previ
     expect(reopenedCapture).not.toBe(openedCapture)
     await reopenedCapture
     expect(exportPng).toHaveBeenCalledTimes(10)
+    const queued = capture({ ...DEFAULT_EXPORT_SETTINGS, width: 720 })
+    act(() => surface.exportModalProps.onClose())
+    await expect(queued).rejects.toThrow("closed")
+    expect(exportPng).toHaveBeenCalledTimes(10)
   } finally {
     act(() => root.unmount())
     vi.unstubAllGlobals()

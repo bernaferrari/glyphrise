@@ -23,7 +23,7 @@ import { STARTERS } from "./StarterProjectModel"
 import {
   projectsDialogErrorText,
   type ProjectActionError,
-} from "./EditorProjectActivation"
+} from "./EditorProjectStatus"
 import {
   filterSavedProjects,
   getVisibleSavedProjectRows,

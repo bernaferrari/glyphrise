@@ -3,6 +3,7 @@ import {
   safeShapeExtrudeSettings,
   svgExtrudeBaseSettings,
   type SafeShapeExtrudeSettings,
+  type SvgExtrudeBaseSettings,
 } from "./SvgExtrudeSettings"
 import { invalidateGroupGeometryAnalysis } from "./SvgGeometryAnalysis"
 import {
@@ -24,6 +25,32 @@ export type SvgDepthLayer = {
   pathIndex: number
   extrude: SafeShapeExtrudeSettings
 }
+
+/** Initial construction and animated depth changes must position layers identically.
+ * Pieces of one path share a plane. Carved finishes use only the minimum gap
+ * and explicit spacing so a deeper extrusion doesn't pull the solid apart. */
+export function createLayerOffset(
+  base: SvgExtrudeBaseSettings,
+  pathCount: number,
+  spacing: number
+) {
+  const gap =
+    pathCount > 1
+      ? Math.max(
+          SVG_PATH_LAYER_GAP_MIN,
+          base.crownEnabled ? 0 : base.depth * SVG_PATH_LAYER_GAP_RATIO,
+          finiteNumber(spacing, 0) * 0.06
+        )
+      : 0
+  return (pathIndex: number, isSlashOverlay: boolean, shapeDepth: number) =>
+    isSlashOverlay
+      ? base.depth / 2 +
+        shapeDepth / 2 +
+        gap +
+        base.depth * GLYPHRISE_SLASH_FORWARD_RATIO
+      : pathIndex * gap
+}
+
 const groupDepths = new WeakMap<
   THREE.Group,
   { pathCount: number; layers: SvgDepthLayer[] }
@@ -45,14 +72,11 @@ export const planSvgGroupDepthUpdate = (
   const stored = groupDepths.get(group)
   const base = svgExtrudeBaseSettings(props)
   if (!stored || base.crownEnabled) return null
-  const gap =
-    stored.pathCount > 1
-      ? Math.max(
-          SVG_PATH_LAYER_GAP_MIN,
-          base.depth * SVG_PATH_LAYER_GAP_RATIO,
-          finiteNumber(props.layerSpacing, 0) * 0.06
-        )
-      : 0
+  const offsetFor = createLayerOffset(
+    base,
+    stored.pathCount,
+    props.layerSpacing
+  )
   const plans: Array<{
     layer: SvgDepthLayer
     extrude: SafeShapeExtrudeSettings
@@ -75,12 +99,11 @@ export const planSvgGroupDepthUpdate = (
       extrude.bevelSegments !== layer.extrude.bevelSegments
     )
       return null
-    const offset = layer.isSlashOverlay
-      ? base.depth / 2 +
-        extrude.shapeDepth / 2 +
-        gap +
-        base.depth * GLYPHRISE_SLASH_FORWARD_RATIO
-      : layer.pathIndex * gap
+    const offset = offsetFor(
+      layer.pathIndex,
+      layer.isSlashOverlay,
+      extrude.shapeDepth
+    )
     plans.push({ layer, extrude, offset })
   }
   return () => {

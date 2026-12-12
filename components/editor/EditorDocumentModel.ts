@@ -6,14 +6,10 @@ import {
 } from "./EditorModel"
 import { validateAndSanitizeSvg } from "./SvgImportModel"
 import { isMaterialPresetId } from "../3d/MaterialPresets"
-import { getDefaultProjectStore } from "./ProjectStorage"
 import { isEasingType } from "./TimelineModel"
 
 /** Unreleased format: bump and break rather than migrate until people rely on it. */
 export const EDITOR_DOCUMENT_VERSION = 1
-export const EDITOR_CURRENT_PROJECT_KEY = "glyphrise.editor.current-project.v1"
-export const EDITOR_RECENT_PROJECTS_KEY = "glyphrise.editor.recent-projects.v1"
-export const EDITOR_PROJECT_KEY_PREFIX = "glyphrise.editor.project.v1."
 export const MAX_PROJECT_FILE_BYTES = 5_000_000
 
 export type EditorProjectMetadata = {
@@ -51,7 +47,9 @@ const isFiniteEditorNumber = (value: unknown): value is number =>
 const isShortString = (value: unknown): value is string =>
   typeof value === "string" && value.length <= MAX_STRING_LENGTH
 
-const isProjectMetadata = (value: unknown): value is EditorProjectMetadata =>
+export const isProjectMetadata = (
+  value: unknown
+): value is EditorProjectMetadata =>
   isObjectRecord(value) &&
   isShortString(value.id) &&
   value.id.length > 0 &&
@@ -271,13 +269,11 @@ export const normalizeEditorSnapshot = (
 export const normalizeProjectName = (value: string) =>
   value.replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled"
 
-const IMPORTED_PROJECT_NAME_SUFFIX = " (imported copy)"
-
-const importedProjectCopyName = (value: string) => {
+export const projectCopyName = (value: string, suffix = " copy") => {
   const normalizedName = normalizeProjectName(value)
-  const availableBaseLength = 80 - IMPORTED_PROJECT_NAME_SUFFIX.length
+  const availableBaseLength = 80 - suffix.length
   const baseName = normalizedName.slice(0, availableBaseLength).trimEnd()
-  return `${baseName}${IMPORTED_PROJECT_NAME_SUFFIX}`
+  return `${baseName}${suffix}`
 }
 
 export const createProjectMetadata = (
@@ -317,7 +313,7 @@ export const parseImportedEditorDocument = (
 
   return {
     project: createProjectMetadata(
-      importedProjectCopyName(document.project.name)
+      projectCopyName(document.project.name, " (imported copy)")
     ),
     snapshot: document.snapshot,
   }
@@ -325,121 +321,6 @@ export const parseImportedEditorDocument = (
 
 export const parseEditorDocumentSnapshot = (value: unknown) =>
   parseEditorDocument(value)?.snapshot ?? null
-
-const parseStoredDocument = (raw: string | null) => {
-  if (!raw) return null
-  // Older versions wrote oversized local projects. Let their owners reopen
-  // and reduce them. New writes and external imports enforce the file limit.
-  return parseEditorDocument(JSON.parse(raw))
-}
-
-export type EditorProjectStore = Pick<
-  Storage,
-  "getItem" | "setItem" | "removeItem"
->
-
-type ProjectReader = Pick<EditorProjectStore, "getItem">
-
-export const editorProjectStorageKey = (projectId: string) =>
-  `${EDITOR_PROJECT_KEY_PREFIX}${projectId}`
-
-const projectStorageKey = editorProjectStorageKey
-
-export const readCurrentEditorProjectId = (
-  store: ProjectReader = getDefaultProjectStore()
-) => store.getItem(EDITOR_CURRENT_PROJECT_KEY)
-
-export const listPersistedEditorProjects = (
-  store: ProjectReader = getDefaultProjectStore()
-): EditorProjectMetadata[] => {
-  try {
-    const raw = store.getItem(EDITOR_RECENT_PROJECTS_KEY)
-    if (!raw) return []
-    const value: unknown = JSON.parse(raw)
-    if (!Array.isArray(value)) return []
-    return value
-      .filter(isProjectMetadata)
-      .filter((project) => store.getItem(projectStorageKey(project.id)))
-  } catch {
-    return []
-  }
-}
-
-export const writeEditorProjectDocument = (
-  snapshot: EditorSnapshot,
-  project: EditorProjectMetadata,
-  store: EditorProjectStore
-) => {
-  const documentFile = createEditorDocumentFile(snapshot, project)
-  store.setItem(projectStorageKey(project.id), serializeProject(documentFile))
-  return documentFile
-}
-
-export const writeEditorProjectIndex = (
-  project: EditorProjectMetadata,
-  store: EditorProjectStore
-) => {
-  const next = [
-    project,
-    ...listPersistedEditorProjects(store).filter(
-      (item) => item.id !== project.id
-    ),
-  ]
-  store.setItem(EDITOR_RECENT_PROJECTS_KEY, JSON.stringify(next))
-  return next
-}
-
-export const writeCurrentEditorProjectId = (
-  projectId: string,
-  store: EditorProjectStore
-) => {
-  store.setItem(EDITOR_CURRENT_PROJECT_KEY, projectId)
-}
-
-export const readPersistedEditorProject = (
-  projectId: string,
-  store: ProjectReader = getDefaultProjectStore()
-) => {
-  try {
-    return parseStoredDocument(store.getItem(projectStorageKey(projectId)))
-  } catch {
-    return null
-  }
-}
-
-export const deletePersistedEditorProject = (
-  projectId: string,
-  store: EditorProjectStore
-) => {
-  store.removeItem(projectStorageKey(projectId))
-  const nextRecent = listPersistedEditorProjects(store).filter(
-    (project) => project.id !== projectId
-  )
-  if (nextRecent.length > 0) {
-    store.setItem(EDITOR_RECENT_PROJECTS_KEY, JSON.stringify(nextRecent))
-  } else {
-    store.removeItem(EDITOR_RECENT_PROJECTS_KEY)
-  }
-  if (store.getItem(EDITOR_CURRENT_PROJECT_KEY) === projectId) {
-    store.removeItem(EDITOR_CURRENT_PROJECT_KEY)
-  }
-  return nextRecent
-}
-
-export const readPersistedEditorDocument = (
-  store: ProjectReader = getDefaultProjectStore()
-): ParsedEditorDocument | null => {
-  try {
-    const projectId = store.getItem(EDITOR_CURRENT_PROJECT_KEY)
-    if (projectId) {
-      const current = readPersistedEditorProject(projectId, store)
-      if (current) return current
-    }
-  } catch {
-    return null
-  }
-  return null
-}
 
 export const createEditorDocumentFile = (
   snapshot: EditorSnapshot,
@@ -466,18 +347,7 @@ export const createEditorDocumentFile = (
   }
 }
 
-export const writePersistedEditorDocument = (
-  snapshot: EditorSnapshot,
-  project: EditorProjectMetadata,
-  store: EditorProjectStore
-) => {
-  const documentFile = writeEditorProjectDocument(snapshot, project, store)
-  writeEditorProjectIndex(documentFile.project, store)
-  writeCurrentEditorProjectId(project.id, store)
-  return documentFile.project
-}
-
-const serializeProject = (documentFile: EditorDocumentFile) => {
+export const serializeProject = (documentFile: EditorDocumentFile) => {
   if (!isPersistedEditorSnapshot(documentFile.snapshot))
     throw new Error(
       "The project exceeds the supported editing limits. Undo the last edit and try again."
@@ -488,33 +358,4 @@ const serializeProject = (documentFile: EditorDocumentFile) => {
       "The project exceeds 5 MB. Remove a large icon or undo the last edit to save."
     )
   return raw
-}
-
-const projectFilename = (project: EditorProjectMetadata, savedAt: string) => {
-  const slug = normalizeProjectName(project.name)
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 56)
-  return `${slug || "glyphrise-project"}-${savedAt.slice(0, 10)}.json`
-}
-
-export const downloadProjectSnapshot = (
-  snapshot: EditorSnapshot,
-  project: EditorProjectMetadata
-) => {
-  const documentFile = createEditorDocumentFile(snapshot, project)
-  const url = URL.createObjectURL(
-    new Blob([serializeProject(documentFile)], {
-      type: "application/json",
-    })
-  )
-  const link = document.createElement("a")
-  link.href = url
-  link.download = projectFilename(documentFile.project, documentFile.savedAt)
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

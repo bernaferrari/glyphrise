@@ -279,6 +279,11 @@ test("reports incomplete deletion and repairs it on reload without resurrecting 
   await page.getByRole("menuitem", { name: "All files…", exact: true }).click()
   await page.getByLabel("New file name").fill("Disposable")
   await page.getByRole("button", { name: "Start blank", exact: true }).click()
+  // Start blank commits asynchronously. Reading the id too early would
+  // overwrite the replacement itself when we simulate an interrupted delete.
+  await expect(page.getByLabel("File name", { exact: true })).toHaveValue(
+    "Disposable"
+  )
   const deletedId = await page.evaluate(() =>
     localStorage.getItem("glyphrise.editor.current-project.v1")
   )
@@ -304,6 +309,8 @@ test("reports incomplete deletion and repairs it on reload without resurrecting 
     const currentId = localStorage.getItem(
       "glyphrise.editor.current-project.v1"
     )
+    if (!currentId || !deletedId || currentId === deletedId)
+      throw new Error("Expected distinct deleted and replacement projects.")
     const tx = db.transaction("kv", "readwrite")
     const store = tx.objectStore("kv")
     store.put(

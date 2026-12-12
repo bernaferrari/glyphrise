@@ -721,3 +721,33 @@ test("timeline context menu actions run", async ({ page }) => {
     /Account Circle$/,
   ])
 })
+
+test("opening a downloaded project creates an independent editable copy", async ({
+  page,
+}) => {
+  const menu = page.getByRole("button", { name: "Open file menu" })
+  const name = page.getByLabel("File name", { exact: true })
+  const original = await name.inputValue()
+  const depth = page.getByLabel("Extrusion depth", { exact: true })
+  await depth.fill("14")
+  await depth.press("Enter")
+  await menu.click()
+  const downloading = page.waitForEvent("download")
+  await page.getByRole("menuitem", { name: "Download a copy" }).click()
+  const download = await downloading
+  await depth.fill("21")
+  await depth.press("Enter")
+  await menu.click()
+  const choosing = page.waitForEvent("filechooser")
+  await page.getByRole("menuitem", { name: "Open from computer" }).click()
+  const picker = await choosing
+  await picker.setFiles(await download.path())
+  await expect(name).toHaveValue(`${original} (imported copy)`)
+  await expect(depth).toHaveValue("14.00")
+  await openProjects(page)
+  await page
+    .getByRole("button", { name: `Open ${original}`, exact: true })
+    .click()
+  await expect(name).toHaveValue(original)
+  await expect(depth).toHaveValue("21.00")
+})

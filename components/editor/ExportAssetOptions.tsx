@@ -5,6 +5,7 @@ import { Check, Download, LoaderCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { VideoContainer } from "../3d/SvgTypes"
 import type { ExportSettings } from "./ExportSettingsModel"
+import { frameSheetLayout } from "./ExportFrameSheet"
 import { ExportRenderSettings } from "./ExportRenderSettings"
 
 export type AssetFormat = "image" | "video" | "model"
@@ -108,9 +109,10 @@ function OutputPreview({
     // `shown` is fully described by `key`.
   }, [key, onCapturePreview, busy])
   const ready = preview?.key === key && !previewError
+  const size = shown.frames > 1 ? frameSheetLayout(shown, shown) : shown
   const ratio =
-    Number.isFinite(shown.width / shown.height) && shown.height > 0
-      ? shown.width / shown.height
+    Number.isFinite(size.width / size.height) && size.height > 0
+      ? size.width / size.height
       : 1
   // Percent of a square stage, so the frame scales with the stage size.
   const width = ratio >= 1 ? 100 : 100 * ratio
