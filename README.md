@@ -2,7 +2,9 @@
 
 Turn SVG icons into 3D animations in your browser. No account required.
 
-[**Open Glyphrise →**](https://glyphrise.vercel.app)
+<p align="center">
+  <a href="https://glyphrise.vercel.app"><strong>Open Glyphrise →</strong></a>
+</p>
 
 [![Open Glyphrise. A gold bell swings, a pink heart pulses, and a blue Wi-Fi symbol spins through a wipe.](docs/glyphrise-motion.webp)](https://glyphrise.vercel.app)
 
