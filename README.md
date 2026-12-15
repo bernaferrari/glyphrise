@@ -1,6 +1,8 @@
-# Glyphrise
+<h1 align="center">Glyphrise</h1>
 
-Turn SVG icons into 3D animations in your browser. No account required.
+<p align="center">
+  Turn SVG icons into 3D animations in your browser. No account required.
+</p>
 
 <p align="center">
   <a href="https://glyphrise.vercel.app"><strong>Open Glyphrise →</strong></a>
