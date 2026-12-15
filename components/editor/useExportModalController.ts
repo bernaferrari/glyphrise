@@ -187,6 +187,10 @@ export function useExportModalController({
     }
   }, [flashExported, isPngExporting, onExportPng, settings])
 
+  const videoSettings = useMemo<ExportSettings>(
+    () => ({ ...settings, backgroundMode: "color", frames: 1 }),
+    [settings]
+  )
   const handleVideoExport = useCallback(async () => {
     if (isRecording || isVideoExporting) return
     try {
@@ -194,7 +198,7 @@ export function useExportModalController({
       setVideoExportCanceled(false)
       setIsRecording(true)
       setJustExported((current) => ({ ...current, video: false }))
-      await onExportVideo(settings)
+      await onExportVideo(videoSettings)
       flashExported("video")
     } catch (error) {
       // User-initiated stops/cancels reject the promise on purpose; they are
@@ -211,7 +215,13 @@ export function useExportModalController({
     } finally {
       setIsRecording(false)
     }
-  }, [flashExported, isRecording, isVideoExporting, onExportVideo, settings])
+  }, [
+    flashExported,
+    isRecording,
+    isVideoExporting,
+    onExportVideo,
+    videoSettings,
+  ])
 
   return {
     activeTab,
@@ -232,6 +242,7 @@ export function useExportModalController({
     clearExportError: () => setExportError(null),
     r3fCode,
     settings,
+    videoSettings,
     supportedVideoContainers,
     updateSettings,
   }

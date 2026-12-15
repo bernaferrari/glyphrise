@@ -56,7 +56,7 @@ export function ExportCodeView({
   onCopy,
 }: ExportCodeViewProps) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col border-t border-border">
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="editor-scrollbar grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-5">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div

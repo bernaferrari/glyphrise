@@ -85,6 +85,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     clearExportError,
     r3fCode,
     settings,
+    videoSettings,
     supportedVideoContainers,
     updateSettings,
     handlePngExport,
@@ -126,37 +127,46 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       <DialogContent
         variant="sheet"
         finalFocus={finalFocusRef}
-        className="max-h-(--spacing-dialog-height) w-220 max-w-[calc(100vw-2rem)] sm:max-w-220"
+        className="max-h-(--spacing-dialog-height) w-full sm:h-144 sm:max-w-(--spacing-export-width)"
       >
-        <DialogHeader variant="export">
-          <DialogTitle variant="preset">Export</DialogTitle>
-          <DialogDescription className="sr-only">
-            Export your artwork as an image, video, GLB model or code.
-          </DialogDescription>
-        </DialogHeader>
+        <div className="shrink-0 border-b border-border md:grid md:grid-cols-[1fr_auto_1fr] md:items-center">
+          <DialogHeader variant="export">
+            <DialogTitle variant="preset">Export</DialogTitle>
+            <DialogDescription className="sr-only">
+              Export your artwork as an image, video, GLB model or code.
+            </DialogDescription>
+          </DialogHeader>
 
-        <Tabs
-          value={format}
-          onValueChange={(next: Format) => {
-            if (next === "video") updateSettings({ backgroundMode: "color" })
-            setFormat(next)
-          }}
-          className="mx-5 mb-4 shrink-0"
-        >
-          <TabsList aria-label="Export format" className="h-10 w-full">
-            {FORMATS.map(({ id, label, Icon }) => (
-              <TabsTrigger key={id} value={id} disabled={busy && format !== id}>
-                <Icon aria-hidden="true" className="max-[400px]:hidden" />
-                {label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+          <Tabs
+            value={format}
+            onValueChange={(next: Format) => setFormat(next)}
+            className="mx-3 min-w-0"
+          >
+            <TabsList
+              aria-label="Export format"
+              variant="line"
+              density="export"
+              className="w-full"
+            >
+              {FORMATS.map(({ id, label, Icon }) => (
+                <TabsTrigger
+                  key={id}
+                  value={id}
+                  size="export"
+                  disabled={busy && format !== id}
+                >
+                  <Icon aria-hidden="true" className="max-[400px]:hidden" />
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        </div>
 
         {exportError ? (
           <div
             role="alert"
-            className="mx-5 mb-3 flex shrink-0 items-center gap-3 rounded-lg border border-destructive/35 bg-destructive/10 py-1 pr-1 pl-3 text-xs leading-5 text-foreground"
+            className="mx-5 mt-3 flex shrink-0 items-center gap-3 rounded-lg border border-destructive/35 bg-destructive/10 py-1 pr-1 pl-3 text-xs leading-5 text-foreground"
           >
             <AlertTriangle
               aria-hidden="true"
@@ -199,7 +209,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             onExportVideo={handleVideoExport}
             onCancelVideoExport={onCancelVideoExport}
             videoExportCanceled={videoExportCanceled}
-            settings={settings}
+            settings={format === "video" ? videoSettings : settings}
             supportedVideoContainers={supportedVideoContainers}
             palette={palette}
             onCapturePreview={onCapturePreview}

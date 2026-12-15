@@ -1,0 +1,345 @@
+{
+  "version": 1,
+  "savedAt": "2026-10-03T14:25:49.610Z",
+  "project": {
+    "id": "project-aurora-bloom",
+    "name": "Aurora bloom",
+    "createdAt": "2026-10-03T14:24:54.614Z",
+    "updatedAt": "2026-10-03T14:25:49.610Z"
+  },
+  "snapshot": {
+    "activeRecipeId": null,
+    "shapes": [
+      {
+        "id": "shape-bloom",
+        "time": 0,
+        "iconId": "bloom",
+        "iconName": "Bloom",
+        "svgContent": "<svg viewBox=\"0 0 24 24\"><path fill-rule=\"evenodd\" d=\"M15.000 12.000C15.000 10.750 23.000 7.050 23.000 12.000C23.000 16.950 15.000 13.250 15.000 12.000ZM14.121 14.121C15.005 13.237 23.278 16.278 19.778 19.778C16.278 23.278 13.237 15.005 14.121 14.121ZM12.000 15.000C13.250 15.000 16.950 23.000 12.000 23.000C7.050 23.000 10.750 15.000 12.000 15.000ZM9.879 14.121C10.763 15.005 7.722 23.278 4.222 19.778C0.722 16.278 8.995 13.237 9.879 14.121ZM9.000 12.000C9.000 13.250 1.000 16.950 1.000 12.000C1.000 7.050 9.000 10.750 9.000 12.000ZM9.879 9.879C8.995 10.763 0.722 7.722 4.222 4.222C7.722 0.722 10.763 8.995 9.879 9.879ZM12.000 9.000C10.750 9.000 7.050 1.000 12.000 1.000C16.950 1.000 13.250 9.000 12.000 9.000ZM14.121 9.879C13.237 8.995 16.278 0.722 19.778 4.222C23.278 7.722 15.005 10.763 14.121 9.879Z\"/></svg>",
+        "color": "#55F5FF",
+        "colorSecondary": "#FA3A92",
+        "fillGradientType": "mesh",
+        "fillStops": [
+          {
+            "id": "bloom-0",
+            "color": "#55F5FF",
+            "position": 0
+          },
+          {
+            "id": "bloom-1",
+            "color": "#66ADFF",
+            "position": 0.125
+          },
+          {
+            "id": "bloom-2",
+            "color": "#A96BFF",
+            "position": 0.25
+          },
+          {
+            "id": "bloom-3",
+            "color": "#28DCEB",
+            "position": 0.375
+          },
+          {
+            "id": "bloom-4",
+            "color": "#5368FF",
+            "position": 0.5
+          },
+          {
+            "id": "bloom-5",
+            "color": "#F132C6",
+            "position": 0.625
+          },
+          {
+            "id": "bloom-6",
+            "color": "#4475FF",
+            "position": 0.75
+          },
+          {
+            "id": "bloom-7",
+            "color": "#8B35FF",
+            "position": 0.875
+          },
+          {
+            "id": "bloom-8",
+            "color": "#FA3A92",
+            "position": 1
+          }
+        ],
+        "fillKeyframes": [],
+        "pathOverrides": [],
+        "easing": "ease-in-out",
+        "transitionType": "wipe",
+        "wipeDirection": {
+          "x": 0.707,
+          "y": -0.707
+        },
+        "transitionStart": 0.72,
+        "transitionEnd": 0.94
+      },
+      {
+        "id": "shape-bloom-off",
+        "time": 2.15,
+        "iconId": "bloom-off",
+        "iconName": "Bloom Off",
+        "svgContent": "<svg viewBox=\"0 0 24 24\"><path fill-rule=\"evenodd\" d=\"M15.000 12.000C15.000 10.750 23.000 7.050 23.000 12.000C23.000 16.950 15.000 13.250 15.000 12.000ZM14.121 14.121C15.005 13.237 23.278 16.278 19.778 19.778C16.278 23.278 13.237 15.005 14.121 14.121ZM12.000 15.000C13.250 15.000 16.950 23.000 12.000 23.000C7.050 23.000 10.750 15.000 12.000 15.000ZM9.879 14.121C10.763 15.005 7.722 23.278 4.222 19.778C0.722 16.278 8.995 13.237 9.879 14.121ZM9.000 12.000C9.000 13.250 1.000 16.950 1.000 12.000C1.000 7.050 9.000 10.750 9.000 12.000ZM9.879 9.879C8.995 10.763 0.722 7.722 4.222 4.222C7.722 0.722 10.763 8.995 9.879 9.879ZM12.000 9.000C10.750 9.000 7.050 1.000 12.000 1.000C16.950 1.000 13.250 9.000 12.000 9.000ZM14.121 9.879C13.237 8.995 16.278 0.722 19.778 4.222C23.278 7.722 15.005 10.763 14.121 9.879Z\"/><path data-glyphrise-slash=\"true\" d=\"M1.29 2.71 2.71 1.29 22.71 21.29 21.29 22.71z\"/></svg>",
+        "color": "#55F5FF",
+        "colorSecondary": "#FA3A92",
+        "fillGradientType": "mesh",
+        "fillStops": [
+          {
+            "id": "bloom-0",
+            "color": "#55F5FF",
+            "position": 0
+          },
+          {
+            "id": "bloom-1",
+            "color": "#66ADFF",
+            "position": 0.125
+          },
+          {
+            "id": "bloom-2",
+            "color": "#A96BFF",
+            "position": 0.25
+          },
+          {
+            "id": "bloom-3",
+            "color": "#28DCEB",
+            "position": 0.375
+          },
+          {
+            "id": "bloom-4",
+            "color": "#5368FF",
+            "position": 0.5
+          },
+          {
+            "id": "bloom-5",
+            "color": "#F132C6",
+            "position": 0.625
+          },
+          {
+            "id": "bloom-6",
+            "color": "#4475FF",
+            "position": 0.75
+          },
+          {
+            "id": "bloom-7",
+            "color": "#8B35FF",
+            "position": 0.875
+          },
+          {
+            "id": "bloom-8",
+            "color": "#FA3A92",
+            "position": 1
+          }
+        ],
+        "fillKeyframes": [],
+        "pathOverrides": [],
+        "easing": "ease-in-out",
+        "transitionType": "cut",
+        "wipeDirection": {
+          "x": 0.707,
+          "y": -0.707
+        },
+        "transitionStart": 0.72,
+        "transitionEnd": 0.94
+      }
+    ],
+    "duration": 3,
+    "materialPreset": "gloss",
+    "materialSettings": {
+      "roughness": 0.2,
+      "metalness": 0,
+      "reflectance": 0.72,
+      "clearcoat": 1,
+      "clearcoatRoughness": 0.03,
+      "transmission": 0,
+      "thickness": 0.5,
+      "emissiveIntensity": 0.04
+    },
+    "materialKeyframes": [],
+    "extrusionDepth": 7,
+    "bevelEnabled": true,
+    "bevelThickness": 0.35,
+    "bevelSize": 0.25,
+    "bevelSegments": 12,
+    "geometryQuality": 0.045,
+    "qualityKeyframes": [
+      {
+        "id": "quality-demo-0",
+        "time": 0.35,
+        "value": 0.045,
+        "easing": "ease-in-out"
+      },
+      {
+        "id": "quality-demo-1",
+        "time": 2.5,
+        "value": 0.045,
+        "easing": "ease-in-out"
+      }
+    ],
+    "layerSpacing": 0.16,
+    "innerElementScale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+    },
+    "innerScaleKeyframes": [],
+    "objectScale": 1,
+    "objectScaleAxes": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+    },
+    "moveOffset": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "moveKeyframes": [],
+    "enableGradient": true,
+    "fillMode": "gradient",
+    "fillColor": "#55F5FF",
+    "fillColorSecondary": "#FA3A92",
+    "fillGradientType": "mesh",
+    "fillStops": [
+      {
+        "id": "bloom-0",
+        "color": "#55F5FF",
+        "position": 0
+      },
+      {
+        "id": "bloom-1",
+        "color": "#66ADFF",
+        "position": 0.125
+      },
+      {
+        "id": "bloom-2",
+        "color": "#A96BFF",
+        "position": 0.25
+      },
+      {
+        "id": "bloom-3",
+        "color": "#28DCEB",
+        "position": 0.375
+      },
+      {
+        "id": "bloom-4",
+        "color": "#5368FF",
+        "position": 0.5
+      },
+      {
+        "id": "bloom-5",
+        "color": "#F132C6",
+        "position": 0.625
+      },
+      {
+        "id": "bloom-6",
+        "color": "#4475FF",
+        "position": 0.75
+      },
+      {
+        "id": "bloom-7",
+        "color": "#8B35FF",
+        "position": 0.875
+      },
+      {
+        "id": "bloom-8",
+        "color": "#FA3A92",
+        "position": 1
+      }
+    ],
+    "fillKeyframes": [],
+    "rotationOffset": {
+      "x": -16,
+      "y": 26,
+      "z": 0
+    },
+    "rotationAxisKeyframes": [
+      {
+        "id": "rotation-e82f61b8",
+        "time": 0,
+        "value": {
+          "x": -16,
+          "y": 26,
+          "z": 0
+        },
+        "easing": "ease-in-out"
+      },
+      {
+        "id": "rotation-54a56677",
+        "time": 3,
+        "value": {
+          "x": 8,
+          "y": -26,
+          "z": 0
+        },
+        "easing": "ease-in-out"
+      }
+    ],
+    "keyLightColor": "#ffffff",
+    "keyLightIntensity": 1.75,
+    "keyLightPosition": {
+      "x": 5,
+      "y": 5,
+      "z": 4
+    },
+    "keyLightSoftness": 0.35,
+    "keyLightPositionKeyframes": [],
+    "tracks": [
+      {
+        "id": "extrusion",
+        "name": "Depth",
+        "color": "#4ee2a3",
+        "min": 0.2,
+        "max": 60,
+        "defaultValue": 7,
+        "keyframes": [
+          {
+            "id": "extrusion-03a845c5",
+            "time": 0.35,
+            "value": 7,
+            "easing": "ease-in-out"
+          },
+          {
+            "id": "extrusion-2c202245",
+            "time": 2.5,
+            "value": 12,
+            "easing": "ease-in-out"
+          }
+        ]
+      },
+      {
+        "id": "scale",
+        "name": "Scale",
+        "color": "#a78bfa",
+        "min": 0.1,
+        "max": 3,
+        "defaultValue": 1,
+        "keyframes": [
+          {
+            "id": "scale-3a0999b8",
+            "time": 0.7,
+            "value": 1,
+            "easing": "ease-in-out"
+          },
+          {
+            "id": "scale-d6d059cb",
+            "time": 2.75,
+            "value": 1.25,
+            "easing": "ease-in-out"
+          }
+        ]
+      },
+      {
+        "id": "lighting",
+        "name": "Brightness",
+        "color": "#ff5b9a",
+        "min": 0,
+        "max": 25,
+        "defaultValue": 1.75,
+        "keyframes": []
+      }
+    ]
+  }
+}

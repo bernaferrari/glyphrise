@@ -28,7 +28,7 @@ const dialogHeaderVariants = cva("", {
     variant: {
       default: "",
       picker: "px-4 pt-3.5 pr-12 pb-1",
-      export: "shrink-0 gap-1 px-5 pt-4 pr-14 pb-3",
+      export: "shrink-0 gap-1 px-5 pt-4 pr-14 pb-3 md:py-0 md:pl-6",
       files: "px-6 pt-6 pb-2",
       welcome: "gap-2 pr-8 sm:gap-3",
     },

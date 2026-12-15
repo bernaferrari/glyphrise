@@ -36,7 +36,12 @@ const tabsListVariants = cva(
         default: "bg-muted",
         line: "gap-1 bg-transparent",
       },
-      density: { default: "", picker: "gap-1 border-b border-border px-1" },
+      density: {
+        default: "",
+        export:
+          "gap-1 p-0 group-data-horizontal/tabs:h-11 md:gap-4 md:group-data-horizontal/tabs:h-15",
+        picker: "gap-1 border-b border-border px-1",
+      },
     },
     defaultVariants: {
       variant: "default",
@@ -64,7 +69,7 @@ function TabsTrigger({
   className,
   size = "default",
   ...props
-}: TabsPrimitive.Tab.Props & { size?: "default" | "compact" }) {
+}: TabsPrimitive.Tab.Props & { size?: "default" | "compact" | "export" }) {
   return (
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
@@ -73,6 +78,8 @@ function TabsTrigger({
         "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent dark:group-data-[variant=line]/tabs-list:data-active:border-transparent dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent",
         "data-active:bg-background data-active:text-foreground dark:data-active:border-input dark:data-active:bg-input/30 dark:data-active:text-foreground",
         "after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:-bottom-1.25 group-data-horizontal/tabs:after:h-0.5 group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-right-1 group-data-vertical/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-active:after:opacity-100",
+        size === "export" &&
+          "px-2 text-ui group-data-horizontal/tabs:after:-bottom-px max-sm:px-1 md:flex-none",
         size === "compact" && "px-2 text-xs",
         className
       )}

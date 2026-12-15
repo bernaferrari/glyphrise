@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Check, Download, LoaderCircle } from "lucide-react"
+import { Check, Download, LoaderCircle, Minus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { VideoContainer } from "../3d/SvgTypes"
 import type { ExportSettings } from "./ExportSettingsModel"
@@ -35,13 +35,14 @@ type Props = {
 const NAMES = { image: "Image", video: "Video", model: "GLB" } as const
 
 const MODEL_NOTES = [
-  "Shape, depth, bevels and finish",
+  "Geometry, textures and materials",
+  "Transform and depth animation",
   "Gradients become standard 3D materials",
   "Icon-to-icon transitions are left out",
 ]
 
-/** The output frame at its real proportions, with the chosen background. */
-function OutputPreview({
+/** Capture once with alpha so every backdrop can reuse the same artwork. */
+function useOutputPreview({
   format,
   settings,
   onCapturePreview,
@@ -67,14 +68,10 @@ function OutputPreview({
           backgroundMode: "transparent",
           frames: 1,
         }
-      : format === "video"
-        ? { ...settings, frames: 1 }
-        : settings
+      : settings
   const key = JSON.stringify([
     shown.width,
     shown.height,
-    shown.backgroundMode,
-    shown.backgroundColor,
     shown.frames,
     shown.frameArrangement,
   ])
@@ -91,7 +88,7 @@ function OutputPreview({
     let url: string | null = null
     setPreviewError(false)
     const timer = window.setTimeout(() => {
-      void onCapturePreview(shown)
+      void onCapturePreview({ ...shown, backgroundMode: "transparent" })
         .then((blob) => {
           if (canceled) return
           url = URL.createObjectURL(blob)
@@ -106,9 +103,21 @@ function OutputPreview({
       clearTimeout(timer)
       if (url) URL.revokeObjectURL(url)
     }
-    // `shown` is fully described by `key`.
+    // Only dimensions and frame layout affect the transparent artwork.
   }, [key, onCapturePreview, busy])
-  const ready = preview?.key === key && !previewError
+  return {
+    shown,
+    url: preview?.key === key && !previewError ? preview.url : null,
+    previewError,
+  }
+}
+
+function OutputPreview({
+  shown,
+  url,
+  previewError,
+  format,
+}: ReturnType<typeof useOutputPreview> & { format: AssetFormat }) {
   const size = shown.frames > 1 ? frameSheetLayout(shown, shown) : shown
   const ratio =
     Number.isFinite(size.width / size.height) && size.height > 0
@@ -118,10 +127,10 @@ function OutputPreview({
   const width = ratio >= 1 ? 100 : 100 * ratio
   const height = ratio >= 1 ? 100 / ratio : 100
   return (
-    <div className="grid place-items-center bg-muted/40 p-6 max-md:p-4">
-      <div className="grid size-72 place-items-center max-md:size-40">
+    <div className="flex min-w-0 flex-col items-center justify-center gap-4 p-5 md:row-span-2 md:row-start-1 md:min-h-0 md:p-6">
+      <div className="grid aspect-square w-full max-w-96 place-items-center max-md:max-w-48 md:max-h-96 md:min-h-0 md:w-auto md:max-w-full md:flex-1">
         <div
-          className="relative grid h-(--element-height) w-(--element-width) place-items-center overflow-hidden rounded-lg shadow-lg ring-1 ring-border transition-[width,height] duration-200 [background:var(--preview-background)]"
+          className="relative grid h-(--element-height) w-(--element-width) place-items-center overflow-hidden rounded-2xl inset-ring inset-ring-foreground/5 [background:var(--preview-background)]"
           style={
             {
               "--element-width": `${width}%`,
@@ -133,9 +142,9 @@ function OutputPreview({
             } as React.CSSProperties
           }
         >
-          {ready ? (
+          {url ? (
             <img
-              src={preview.url}
+              src={url}
               alt={
                 shown.frames <= 1
                   ? "Rendered export frame"
@@ -160,6 +169,17 @@ function OutputPreview({
           )}
         </div>
       </div>
+      <p className="text-xs font-medium text-muted-foreground tabular-nums">
+        {format === "model" ? (
+          "GLB · Binary glTF"
+        ) : (
+          <>
+            {format === "image" ? "PNG" : shown.container.toUpperCase()} ·{" "}
+            {size.width} × {size.height} px
+            {format === "video" ? ` · ${shown.frameRate} fps` : null}
+          </>
+        )}
+      </p>
     </div>
   )
 }
@@ -168,6 +188,12 @@ export function ExportAssetOptions(props: Props) {
   const { format, settings } = props
   const busy =
     props.isRecording || props.isGltfExporting || props.isPngExporting
+  const preview = useOutputPreview({
+    format,
+    settings,
+    busy,
+    onCapturePreview: props.onCapturePreview,
+  })
   const videoSupported = props.supportedVideoContainers.length > 0
   const saved =
     format === "image"
@@ -198,29 +224,28 @@ export function ExportAssetOptions(props: Props) {
         : null
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col border-t border-border">
-      <div className="editor-scrollbar grid min-h-0 flex-1 overflow-y-auto md:grid-cols-[minmax(0,1fr)_320px] md:overflow-hidden">
-        <OutputPreview
-          format={format}
-          settings={settings}
-          onCapturePreview={props.onCapturePreview}
-          busy={busy}
-        />
+    <div className="grid min-h-0 flex-1 grid-rows-1 md:grid-cols-[minmax(0,1fr)_364px]">
+      <div className="editor-scrollbar min-h-0 overflow-y-auto md:contents">
+        <OutputPreview format={format} {...preview} />
 
-        <div className="editor-scrollbar grid content-start gap-6 p-5 md:min-h-0 md:overflow-y-auto md:border-l md:border-border">
+        <div className="editor-scrollbar grid min-w-0 content-start gap-4 px-5 py-3 md:col-start-2 md:row-start-1 md:min-h-0 md:overflow-y-auto md:px-6 md:pt-6 md:pb-1">
           {format === "model" ? (
             <div className="grid gap-3">
-              <p className="text-sm leading-6 text-foreground">
-                GLB (.glb), the binary glTF format. Includes geometry, materials
-                and textures in one file.
+              <h3 className="text-base font-semibold">3D model</h3>
+              <p className="text-sm leading-5 text-muted-foreground">
+                A single GLB file for 3D apps and the web.
               </p>
               <ul className="grid gap-2 text-xs text-muted-foreground">
-                {MODEL_NOTES.map((note) => (
+                {MODEL_NOTES.map((note, index) => (
                   <li key={note} className="flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="size-1 shrink-0 rounded-full bg-muted-foreground/60"
-                    />
+                    {index < 2 ? (
+                      <Check
+                        aria-hidden="true"
+                        className="size-4 text-foreground"
+                      />
+                    ) : (
+                      <Minus aria-hidden="true" className="size-4" />
+                    )}
                     {note}
                   </li>
                 ))}
@@ -228,6 +253,7 @@ export function ExportAssetOptions(props: Props) {
             </div>
           ) : (
             <ExportRenderSettings
+              previewUrl={preview.url}
               settings={settings}
               formats={props.supportedVideoContainers}
               video={format === "video"}
@@ -249,7 +275,7 @@ export function ExportAssetOptions(props: Props) {
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center justify-end gap-4 border-t border-border bg-popover px-5 py-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-2 max-sm:pb-safe-bottom">
+      <div className="flex flex-col gap-2 px-5 py-4 max-sm:pb-safe-bottom md:col-start-2 md:row-start-2 md:px-6 md:pb-6">
         <p
           role="status"
           className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground empty:hidden max-sm:justify-center"
@@ -277,7 +303,7 @@ export function ExportAssetOptions(props: Props) {
               (format === "video" && !videoSupported))
           }
           onClick={props.isRecording ? props.onCancelVideoExport : action}
-          className="relative h-10 min-w-48 overflow-hidden max-sm:h-11 max-sm:w-full"
+          className="relative h-11 w-full overflow-hidden"
         >
           {props.isRecording ? (
             <>

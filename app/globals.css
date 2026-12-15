@@ -13,7 +13,7 @@
     ease-in-out infinite;
 
   --background-export-checkerboard: repeating-conic-gradient(
-      color-mix(in oklab, var(--foreground) 9%, transparent) 0 25%,
+      color-mix(in oklab, var(--foreground) 5%, transparent) 0 25%,
       transparent 0 50%
     )
     0 0 / 14px 14px;
@@ -36,6 +36,7 @@
   --spacing-toast-bottom: calc(var(--spacing-mobile-tabs) + 5rem);
   --spacing-shape-picker-height: min(78vh, 620px);
   --spacing-code: 52vh;
+  --spacing-export-width: min(860px, calc(100vw - 2rem));
   --spacing-dialog-height: calc(100dvh - 32px);
   --spacing-finish-picker-height: min(600px, var(--available-height));
   --spacing-files-dialog: min(720px, calc(100dvh - 32px));
@@ -50,6 +51,7 @@
   --editor-ring-width: 1.5px;
 
   /* Preserve the compact editor scale and shared preview treatments. */
+  --text-ui: 13px;
   --text-3xs: 10px;
   --text-2xs: 11px;
   --spacing-timecode: 7.5ch;
@@ -543,20 +545,6 @@
     hsl(360 90% 60%)
   );
   mask: radial-gradient(circle, transparent 8px, black 8.5px);
-}
-
-/* A custom-color swatch: the color wheel around the current pick. */
-@utility bg-custom-swatch {
-  background-image: conic-gradient(
-    from 90deg,
-    #ff4d4d,
-    #ffd84d,
-    #4dff88,
-    #4dd8ff,
-    #7a5cff,
-    #ff4dd8,
-    #ff4d4d
-  );
 }
 
 @utility bg-timeline-keyframe {

@@ -437,10 +437,7 @@ test("offers production render controls and an honest fidelity matrix", async ({
     .getByRole("radiogroup", { name: "Frame rate" })
     .getByRole("radio", { name: "24 fps" })
     .click()
-  await expect(page.getByRole("radio", { name: "24 fps" })).toHaveAttribute(
-    "aria-checked",
-    "true"
-  )
+  await expect(page.getByRole("radio", { name: "24 fps" })).toBeChecked()
   await page.getByRole("button", { name: "Landscape" }).click()
   await expect(page.getByLabel("Width")).toHaveValue("1920")
   await expect(page.getByLabel("Height")).toHaveValue("1080")

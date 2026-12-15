@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ChevronRight, Plus } from "lucide-react"
+import { ChevronRight, Pipette, Plus } from "lucide-react"
 import {
   Popover,
   PopoverContent,
@@ -41,7 +41,7 @@ interface ColorPickerProps extends Pick<
   value: string
   onChange: (hex: string) => void
   className?: string
-  /** "swatch" is a round custom-color button that sits among preset swatches. */
+  palette?: string[]
   variant?: "default" | "inspector" | "swatch"
   /** Swatch only: whether the custom color is the current choice. */
   selected?: boolean
@@ -76,6 +76,7 @@ export function ColorPicker({
   onSecondaryChange,
   "aria-label": ariaLabel,
   selected,
+  palette,
 }: ColorPickerProps) {
   const compact = useCompactViewport()
   const supportsGradient = !!onGradientToggle
@@ -262,19 +263,13 @@ export function ColorPicker({
           ref={rootTriggerRef}
           aria-label={ariaLabel}
           aria-pressed={selected}
-          title={primaryHex.toUpperCase()}
+          title="Custom color"
           className={cn(
-            "group/swatch relative grid size-8 shrink-0 place-items-center rounded-full bg-custom-swatch transition-[box-shadow,transform] outline-none hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2 aria-pressed:ring-offset-popover",
+            "grid h-12 min-w-0 flex-1 place-items-center rounded-xl border border-border bg-muted text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2 aria-pressed:ring-offset-popover",
             className
           )}
         >
-          <span
-            aria-hidden="true"
-            className="size-5 rounded-full ring-2 ring-popover [background:var(--preview-background)]"
-            style={
-              { "--preview-background": primaryHex } as React.CSSProperties
-            }
-          />
+          <Pipette aria-hidden="true" className="size-4" />
         </PopoverTrigger>
       ) : (
         <PopoverTrigger
@@ -337,6 +332,27 @@ export function ColorPicker({
         }
       >
         <div className="space-y-3 p-3">
+          {palette && palette.length > 0 && (
+            <div className="grid gap-2">
+              <span className="text-xs text-muted-foreground">
+                From your icon
+              </span>
+              <div className="flex gap-1.5">
+                {palette.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    aria-label={`Background from your icon, ${color.toUpperCase()}`}
+                    className="h-9 flex-1 rounded-lg inset-ring inset-ring-foreground/10 [background:var(--preview-background)] focus-visible:outline-2 focus-visible:outline-ring"
+                    style={
+                      { "--preview-background": color } as React.CSSProperties
+                    }
+                    onClick={() => onChange(color)}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
           {supportsGradient && (
             <ColorGradientModeToggle
               isGradient={isGradient}
