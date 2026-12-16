@@ -1,0 +1,10 @@
+# Glyphrise
+
+> Turn SVG icons into editable 3D animations and assets locally.
+
+- [Agent guide](/agents)
+- [Complete instructions and MCP setup](/llms-full.txt)
+- [Recipe JSON Schema](/schema/glyphrise.json)
+- [Pulse recipe](/heart.recipe.json)
+- [Installable skill](/skills/glyphrise/SKILL.md)
+- [Source](https://github.com/bernaferrari/glyphrise)

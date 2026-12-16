@@ -25,6 +25,10 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Build agent tools and check the recipe schema
+        run: |
+          pnpm agents:build
+          git diff --exit-code public/schema/glyphrise.json
       - name: Run unit tests
         run: pnpm test
       - name: Typecheck

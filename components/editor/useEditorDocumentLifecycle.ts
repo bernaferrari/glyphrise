@@ -67,6 +67,7 @@ export function useEditorDocumentLifecycle(editor: EditorBaseState) {
       canRedo: projects.canRedo,
     },
     projectFiles: projects,
+    resetEditorForDocument,
     applyRecipe,
   }
 }

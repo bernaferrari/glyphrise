@@ -1,0 +1,48 @@
+# Glyphrise for agents
+
+Use a local checkout of https://github.com/bernaferrari/glyphrise with Node 22+ and the pnpm version in package.json. From the repository root run pnpm install and pnpm agents:build. Rebuild after changing source. This produces dist/cli.mjs and the ESM SDK dist/index.mjs. No account or API key is needed. Use installed Google Chrome for rendering or a Playwright-compatible Chromium. Video also requires ffmpeg with libvpx-vp9 or libx264.
+
+## Authoring
+
+Run each command in the checkout. Commands report JSON on stdout, errors on stderr with nonzero status. Use --help for syntax. Output directories must already exist. Choose fresh filenames unless intentionally replacing a file with --force.
+
+    node dist/cli.mjs icons love
+    node dist/cli.mjs materials list
+    node dist/cli.mjs animations list
+    node dist/cli.mjs schema
+    node dist/cli.mjs create public/heart.recipe.json -o heart.glyphrise.json
+    node dist/cli.mjs create logo.svg --finish pearl --motion float --duration 3 -o logo.glyphrise.json
+    node dist/cli.mjs update logo.glyphrise.json --motion spin --intensity 1 --color '#735cff' -o turn.glyphrise.json
+    node dist/cli.mjs inspect turn.glyphrise.json
+    node dist/cli.mjs preview turn.glyphrise.json --time 0.4 --size 512 -o frame.png
+    node dist/cli.mjs export turn.glyphrise.json --format webm --fps 30 -o loop.webm
+    node dist/cli.mjs export turn.glyphrise.json --format react -o Icon.tsx
+
+Use /schema/glyphrise.json for the compact input format. A recipe requires exactly one of icon (bundled display name or ID) and svg (inline SVG string). Use vector paths, outline text and remove embedded images. Maximum SVG size is 1 MB. Optional fields include name, finish, color (#rrggbb), depth (0.2–60 editor units), brightness (0–25), duration (0.5–30 seconds in tenths), and animation. Example at /heart.recipe.json. The animation object takes preset, intensity (0.25–2), optional duration and optional loop true. Set duration once. Timelines loop inherently.
+
+Without a motion, a new icon is still. Spin and tilt replace rotation, pulse replaces scale and float replaces movement. Use successive updates to combine channels. Changing duration retimes the whole timeline. Finish replaces material settings and their keys. Color replaces global and shape fills with a solid, preserving layer overrides. Depth and brightness replace their own tracks. Save a copy before changing an animated channel. Native project JSON contains the full snapshot. Import it through File → Open from computer. The recipe is CLI/SDK input only.
+
+## Output
+
+Preview returns transparent PNG. Sizes are even square dimensions from 64 to 2048. Time is in seconds. Video renders a whole loop at 1–60 fps, default 30. WebM supports alpha, MP4 is opaque. GLB omits wipes and custom shaders. React generates a TSX starter using three, @react-three/fiber and @react-three/drei. Inspect the target format as materials and transitions may differ.
+
+## JavaScript SDK
+
+    import { createProject, updateProject, reactCode } from "./dist/index.mjs"
+    const project = createProject({ icon: "bell", finish: "satin" })
+    const next = updateProject(project, { animation: { preset: "tilt" } })
+    const tsx = reactCode(next.snapshot)
+
+Also available are recipe, changes, searchIcons, animations, listFinishes and readProject. Pass complete native files to readProject and updateProject. Use the CLI or MCP for browser-based rendering.
+
+## MCP over stdio
+
+Configure your client with absolute paths. Choose a dedicated existing output directory.
+
+    {"mcpServers":{"glyphrise":{"command":"node","args":["/absolute/path/to/glyphrise/dist/cli.mjs","mcp","--root","/absolute/path/to/artwork"]}}}
+
+Use search_icons, list_finishes and list_animations to discover options. Call create_project with recipe and output, then inspect_project and render_preview with input. Use update_project with input, changes and output. Use export_asset with input, format and output. Paths resolve within --root (defaults to working directory). New files are required unless overwrite is explicitly true. PNG previews arrive as image content. Keep the server running for live sessions.
+
+## Local live session
+
+Run pnpm dev in the checkout. Set GLYPHRISE_EDITOR if the local URL differs from http://localhost:3000. Run node dist/cli.mjs open turn.glyphrise.json or use open_in_editor with input. In the new Chrome tab dismiss the welcome screen, then choose File → Connect agent. The editor imports a separate copy. To sync a new revision, update the exact same source path with --force or overwrite true. Changes arrive about once per second. A local edit, undo, project switch or Disconnect agent stops syncing. This is one way. Download a copy before closing the temporary browser to retain manual edits. Ordinary tabs have no bridge.

@@ -1,0 +1,7 @@
+{
+  "icon": "heart",
+  "finish": "gel",
+  "color": "#ff477e",
+  "depth": 8,
+  "animation": { "preset": "pulse", "duration": 2, "loop": true }
+}

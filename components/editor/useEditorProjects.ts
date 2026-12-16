@@ -173,9 +173,9 @@ export function useEditorProjects({
     }
   }
   const duplicateRecentProject = (projectId: string) =>
-    runDialogAction("duplicate", () =>
-      activate({ kind: "duplicate", projectId }, "created and opened.")
-    )
+    runDialogAction("duplicate", async () => {
+      await activate({ kind: "duplicate", projectId }, "created and opened.")
+    })
 
   const deleteRecentProject = async (projectId: string) => {
     const deleting = recentProjects.find(
@@ -185,19 +185,21 @@ export function useEditorProjects({
     return runDialogAction("delete", () => remove(deleting))
   }
 
+  const importCopy = (next: Awaited<ReturnType<typeof readProjectFile>>) =>
+    activate(
+      {
+        kind: "import",
+        incomingSnapshot: next.snapshot,
+        incomingProject: next.project,
+      },
+      "imported and saved locally."
+    )
   const openProjectFile = async () => {
     try {
       const file = await pickProjectFile()
       if (!file) return
       const next = await readProjectFile(file)
-      await activate(
-        {
-          kind: "import",
-          incomingSnapshot: next.snapshot,
-          incomingProject: next.project,
-        },
-        "imported and saved locally."
-      )
+      await importCopy(next)
     } catch (error) {
       report(
         "error",
@@ -237,6 +239,7 @@ export function useEditorProjects({
     deleteRecentProject,
     recentProjects,
     openProjectFile,
+    importCopy,
     saveProjectFile,
     project,
     renameProject,

@@ -2,6 +2,7 @@ packages:
   - "."
 
 allowBuilds:
+  esbuild: false
   msw: true
   sharp: false
 

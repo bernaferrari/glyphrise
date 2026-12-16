@@ -1,6 +1,9 @@
 "use client"
 
 import {
+  Clipboard,
+  Bot,
+  BookOpen,
   AlertTriangle,
   Box,
   Check,
@@ -37,6 +40,7 @@ interface AppTopBarProps {
   onThemeChange: (theme: "dark" | "light") => void
   onProjectNew: () => void
   onProjectOpen: () => void
+  agent: ReturnType<typeof import("./useAgentSession").useAgentSession>
   onProjectSave: () => void
   projectStatus: "restoring" | "saving" | "saved" | "error"
   projectStatusMessage: string
@@ -57,6 +61,7 @@ interface AppTopBarProps {
 function ProjectMenu({
   onProjectNew,
   onProjectOpen,
+  agent,
   onProjectSave,
   projectStatus,
   projectStatusMessage,
@@ -64,6 +69,7 @@ function ProjectMenu({
   AppTopBarProps,
   | "onProjectNew"
   | "onProjectOpen"
+  | "agent"
   | "onProjectSave"
   | "projectStatus"
   | "projectStatusMessage"
@@ -123,6 +129,26 @@ function ProjectMenu({
         <DropdownMenuItem onClick={onProjectOpen}>
           <FolderOpen className="text-muted-foreground" />
           Open from computer…
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={agent.copy}>
+          <Clipboard />
+          Copy for AI
+        </DropdownMenuItem>
+        {agent.available && (
+          <DropdownMenuItem
+            disabled={agent.busy || projectStatus === "restoring"}
+            onClick={agent.toggle}
+          >
+            <Bot />
+            {agent.connected ? "Disconnect agent" : "Connect agent"}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem
+          render={<a href="/agents" target="_blank" rel="noreferrer" />}
+        >
+          <BookOpen />
+          For AI agents
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -211,6 +237,7 @@ export function AppTopBar({
   onThemeChange,
   onProjectNew,
   onProjectOpen,
+  agent,
   onProjectSave,
   projectStatus,
   projectStatusMessage,
@@ -241,6 +268,7 @@ export function AppTopBar({
         <ProjectMenu
           onProjectNew={onProjectNew}
           onProjectOpen={onProjectOpen}
+          agent={agent}
           onProjectSave={onProjectSave}
           projectStatus={projectStatus}
           projectStatusMessage={projectStatusMessage}
@@ -251,6 +279,20 @@ export function AppTopBar({
             onCommit={onProjectNameChange}
           />
         </div>
+        {agent.connected && (
+          <Button size="sm" variant="outline" onClick={agent.toggle}>
+            <Bot />
+            Disconnect agent
+          </Button>
+        )}
+        {agent.notice && (
+          <span
+            role="status"
+            className="fixed top-16 left-1/2 z-50 max-w-xs -translate-x-1/2 rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-lg"
+          >
+            {agent.notice}
+          </span>
+        )}
         <span aria-live="polite" className="sr-only">
           {projectStatusLabel}
         </span>

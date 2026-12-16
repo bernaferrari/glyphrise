@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "finish": {
+          "type": "string",
+          "enum": [
+            "matte",
+            "satin",
+            "gloss",
+            "pearl",
+            "velvet",
+            "chrome",
+            "brushed",
+            "holo",
+            "prism",
+            "frost",
+            "glass",
+            "gel",
+            "neon",
+            "xray",
+            "toon",
+            "carved",
+            "carvedInner",
+            "carvedOuter",
+            "carvedSoft"
+          ]
+        },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "depth": { "type": "number", "minimum": 0.2, "maximum": 60 },
+        "brightness": { "type": "number", "minimum": 0, "maximum": 25 },
+        "duration": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 30,
+          "multipleOf": 0.1
+        },
+        "animation": {
+          "type": "object",
+          "properties": {
+            "preset": {
+              "type": "string",
+              "enum": ["pulse", "spin", "tilt", "float"]
+            },
+            "duration": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 30,
+              "multipleOf": 0.1
+            },
+            "intensity": { "type": "number", "minimum": 0.25, "maximum": 2 },
+            "loop": { "type": "boolean", "const": true }
+          },
+          "required": ["preset"],
+          "additionalProperties": false
+        },
+        "icon": { "type": "string", "minLength": 1 }
+      },
+      "required": ["icon"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "finish": {
+          "type": "string",
+          "enum": [
+            "matte",
+            "satin",
+            "gloss",
+            "pearl",
+            "velvet",
+            "chrome",
+            "brushed",
+            "holo",
+            "prism",
+            "frost",
+            "glass",
+            "gel",
+            "neon",
+            "xray",
+            "toon",
+            "carved",
+            "carvedInner",
+            "carvedOuter",
+            "carvedSoft"
+          ]
+        },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "depth": { "type": "number", "minimum": 0.2, "maximum": 60 },
+        "brightness": { "type": "number", "minimum": 0, "maximum": 25 },
+        "duration": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 30,
+          "multipleOf": 0.1
+        },
+        "animation": {
+          "type": "object",
+          "properties": {
+            "preset": {
+              "type": "string",
+              "enum": ["pulse", "spin", "tilt", "float"]
+            },
+            "duration": {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 30,
+              "multipleOf": 0.1
+            },
+            "intensity": { "type": "number", "minimum": 0.25, "maximum": 2 },
+            "loop": { "type": "boolean", "const": true }
+          },
+          "required": ["preset"],
+          "additionalProperties": false
+        },
+        "svg": { "type": "string", "minLength": 1 }
+      },
+      "required": ["svg"],
+      "additionalProperties": false
+    }
+  ],
+  "title": "Glyphrise recipe",
+  "not": {
+    "required": ["duration", "animation"],
+    "properties": { "animation": { "required": ["duration"] } }
+  }
+}

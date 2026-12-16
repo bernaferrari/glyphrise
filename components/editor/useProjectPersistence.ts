@@ -245,6 +245,7 @@ export function useProjectPersistence({
       })
     })
     install(persisted, `${persisted.project.name} ${message}`)
+    return persisted.project.id
   }
 
   const refresh = async () => {

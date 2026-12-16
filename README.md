@@ -47,3 +47,25 @@ or open the color picker for colors from your icon.
 
 Projects autosave in this browser. Choose **Download a copy** in the file menu
 to back up a project or move it to another device.
+
+## Use Glyphrise with an agent
+
+With Node 22+, pnpm and Chrome installed, run these commands in the checkout.
+
+```sh
+pnpm install
+pnpm agents:build
+pnpm glyphrise create public/heart.recipe.json -o heart.glyphrise.json
+pnpm glyphrise preview heart.glyphrise.json --time 1
+pnpm glyphrise export heart.glyphrise.json --format react
+```
+
+Run `pnpm dev` and visit [/agents](http://localhost:3000/agents) for copyable setup instructions.
+See the [CLI, SDK and MCP guide](public/llms-full.txt), [recipe schema](public/schema/glyphrise.json)
+and [example](public/heart.recipe.json). To install the [skill](public/skills/glyphrise/SKILL.md),
+copy the glyphrise skill folder into your agent's skills directory, for example
+`cp -R public/skills/glyphrise ~/.agents/skills/` if the destination is new.
+
+Rebuild with `pnpm agents:build` after editing the source. Run `node agents/smoke.mjs`
+to verify the built stdio server with Chrome. The local package lives in
+`dist/` and has not been published to npm.

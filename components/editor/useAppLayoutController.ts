@@ -1,5 +1,6 @@
 "use client"
 
+import { useAgentSession } from "./useAgentSession"
 import { useCallback, useMemo, useRef } from "react"
 import { useLatestRef, useStableHandlers } from "@/lib/use-latest-ref"
 import type { SvgCanvasProps } from "../3d/SvgTypes"
@@ -38,9 +39,15 @@ export function useAppLayoutController(): AppLayoutViewProps {
     selection,
     transform,
   } = editor
-  const { historyActions, projectFiles, applyRecipe } =
+  const { historyActions, projectFiles, applyRecipe, resetEditorForDocument } =
     useEditorDocumentLifecycle(editor)
   const { project } = projectFiles
+  const agent = useAgentSession(
+    store,
+    project.id,
+    projectFiles.importCopy,
+    resetEditorForDocument
+  )
   const {
     canvas3DRef,
     clock,
@@ -329,6 +336,7 @@ export function useAppLayoutController(): AppLayoutViewProps {
     },
     keyframeNotice,
     topBarProps: {
+      agent,
       zenMode: viewport.zenMode,
       themeMounted: theme.themeMounted,
       isLightTheme: theme.isLightTheme,
