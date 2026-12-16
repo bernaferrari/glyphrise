@@ -10,7 +10,6 @@ import {
   SquareDashed,
   Wind,
   type LucideIcon,
-  RotateCcw,
   Move3D,
   Pause,
   Play,
@@ -33,7 +32,8 @@ export type ViewOptionsPopoverProps = {
   showSelectionOutline: boolean
   showTransformGizmo: boolean
   animatedSeekEnabled: boolean
-  isPlaying: boolean
+  zoom: number
+  canResetArtwork: boolean
   onResetArtwork: () => void
   onResetZoom: () => void
   onViewInertiaChange: (enabled: boolean) => void
@@ -51,37 +51,43 @@ export function ViewOptionsPopover({
   animatedSeekEnabled,
   onResetZoom,
   onResetArtwork,
-  isPlaying,
+  zoom,
+  canResetArtwork,
   onViewInertiaChange,
   onShowCenterPointChange,
   onShowSelectionOutlineChange,
   onShowTransformGizmoChange,
   onAnimatedSeekChange,
 }: ViewOptionsPopoverProps) {
+  const zoomPercent = Math.round(zoom * 100)
   return (
     <div
       data-slot="viewport-tools"
       className="flex items-center gap-1 rounded-xl border border-white/10 bg-black/35 p-1 text-white"
     >
-      <Button
-        size="icon-lg"
-        variant="viewport-ghost"
-        aria-label="Reset zoom"
-        onClick={onResetZoom}
-        title="Reset zoom to 100%"
-      >
-        <RotateCcw aria-hidden="true" className="size-4" />
-      </Button>
-      <Button
-        size="icon-lg"
-        variant="viewport-ghost"
-        aria-label="Reset artwork transforms"
-        title="Reset artwork rotation, position, and scale"
-        disabled={isPlaying}
-        onClick={onResetArtwork}
-      >
-        <Crosshair aria-hidden="true" className="size-4" />
-      </Button>
+      {zoomPercent !== 100 && (
+        <Button
+          variant="viewport-ghost"
+          size="icon-lg"
+          className="w-12"
+          aria-label={`Reset zoom to 100% (currently ${zoomPercent}%)`}
+          onClick={onResetZoom}
+          title="Reset zoom to 100%"
+        >
+          <span className="text-xs tabular-nums">{zoomPercent}%</span>
+        </Button>
+      )}
+      {canResetArtwork && (
+        <Button
+          size="icon-lg"
+          variant="viewport-ghost"
+          aria-label="Reset artwork transforms"
+          title="Reset artwork rotation, position, and scale"
+          onClick={onResetArtwork}
+        >
+          <Crosshair aria-hidden="true" className="size-4" />
+        </Button>
+      )}
       <Button
         size="icon-lg"
         variant="viewport-ghost"

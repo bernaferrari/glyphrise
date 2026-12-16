@@ -75,6 +75,15 @@ export function createMotionEditActions({
   const applyMove = (move: LightPosition) =>
     store.patch(editMove(store.get(), move, currentTime))
 
+  const rotated = Object.values(activeRotationOffset).some(
+    (value) => value !== 0
+  )
+  const moved = Object.values(activeMoveOffset).some((value) => value !== 0)
+  const scaled = activeObjectScale !== SCALE_DEFAULT
+  const axesScaled = Object.values(store.get().objectScaleAxes).some(
+    (value) => value !== SCALE_DEFAULT
+  )
+
   return {
     handleDepthChange: (value: number) => setTrackValue("extrusion", value),
     handleScaleChange,
@@ -103,19 +112,15 @@ export function createMotionEditActions({
     updateQuality: (value: number) =>
       store.patch(editQuality(store.get(), value, currentTime)),
     resetZoom: () => canvas3DRef.current?.resetViewport("zoom"),
+    canResetArtwork: !isPlaying && (rotated || moved || scaled || axesScaled),
     resetArtwork: () => {
       // The sampled playback pose is not an authored edit.
       if (isPlaying) return
       canvas3DRef.current?.resetViewport("artwork")
-      if (Object.values(activeRotationOffset).some((value) => value !== 0))
-        handleViewRotationSet({ x: 0, y: 0, z: 0 })
-      if (Object.values(activeMoveOffset).some((value) => value !== 0))
-        applyMove({ x: 0, y: 0, z: 0 })
-      if (activeObjectScale !== SCALE_DEFAULT) handleScaleChange(SCALE_DEFAULT)
-      const { objectScaleAxes } = store.get()
-      if (
-        Object.values(objectScaleAxes).some((value) => value !== SCALE_DEFAULT)
-      )
+      if (rotated) handleViewRotationSet({ x: 0, y: 0, z: 0 })
+      if (moved) applyMove({ x: 0, y: 0, z: 0 })
+      if (scaled) handleScaleChange(SCALE_DEFAULT)
+      if (axesScaled)
         store.patch({
           activeRecipeId: null,
           objectScaleAxes: {

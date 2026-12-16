@@ -35,12 +35,21 @@ test("Reset during playback keeps the animation running without changing the doc
   page,
 }) => {
   const before = await backup(page)
+  const zoom = page.getByRole("button", { name: /^Reset zoom/ })
+  await expect(zoom).toBeHidden()
+  await page.locator("#glyphrise-preview-frame canvas").hover()
+  await page.mouse.wheel(0, -100)
+  await expect(zoom).toHaveText("108%")
   const marker = page
     .getByRole("group", { name: "Artwork orientation" })
     .getByRole("button", { name: "Align view to X axis", exact: true })
   await page.getByRole("button", { name: "Play", exact: true }).click()
   await expect(marker).not.toHaveAttribute("transform", "translate(62.0 40.0)")
-  await page.getByRole("button", { name: "Reset zoom", exact: true }).click()
+  await expect(
+    page.getByRole("button", { name: "Reset artwork transforms" })
+  ).toBeHidden()
+  await zoom.click()
+  await expect(zoom).toBeHidden()
   await expect(
     page.getByRole("button", { name: "Pause", exact: true })
   ).toBeVisible()

@@ -23,6 +23,7 @@ type UseViewportStagePropsArgs = {
     "ambientColor" | "ambientIntensity" | "rimLightColor" | "rimLightIntensity"
   >
   zoom: number
+  canResetArtwork: boolean
   viewInertiaEnabled: boolean
   showCenterPoint: boolean
   showSelectionOutline: boolean
@@ -72,6 +73,7 @@ export function useViewportStageProps({
   wireframe,
   lighting,
   zoom,
+  canResetArtwork,
   viewInertiaEnabled,
   showCenterPoint,
   showSelectionOutline,
@@ -165,7 +167,8 @@ export function useViewportStageProps({
 
   const viewOptionsProps = useMemo<ViewOptionsPopoverProps>(
     () => ({
-      isPlaying,
+      zoom,
+      canResetArtwork,
       viewInertiaEnabled,
       showCenterPoint,
       showSelectionOutline,
@@ -180,7 +183,8 @@ export function useViewportStageProps({
       onAnimatedSeekChange,
     }),
     [
-      isPlaying,
+      zoom,
+      canResetArtwork,
       viewInertiaEnabled,
       showCenterPoint,
       showSelectionOutline,

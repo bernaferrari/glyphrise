@@ -184,9 +184,7 @@ test("phone inspector preserves a live preview with its canvas controls", async 
     page.getByRole("button", { name: "View options", exact: true })
   ).toBeVisible()
   await page.getByRole("button", { name: "Canvas", exact: true }).click()
-  await expect(
-    page.getByRole("button", { name: "Reset zoom", exact: true })
-  ).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Reset zoom/ })).toBeHidden()
 })
 
 test("downloads a rendered PNG with the requested dimensions", async ({
@@ -418,8 +416,13 @@ test.describe("phone shared canvas transition", () => {
           oldDisplay: outgoing.display,
         }
       })
+    await preview.locator("canvas").hover()
+    await page.mouse.wheel(0, -100)
+    await expect(
+      page.getByRole("button", { name: /^Reset zoom/ })
+    ).toBeVisible()
     const canvasControls = [
-      "Reset zoom",
+      /^Reset zoom/,
       "Transform object",
       "View options",
     ].map((name) => page.getByRole("button", { name, exact: true }))
@@ -552,7 +555,7 @@ test.describe("phone shared canvas transition", () => {
     expect(expanded.width).toBeGreaterThan(original.width)
     expect(expanded.height).toBeLessThan(original.height)
     await expect(
-      page.getByRole("button", { name: "Reset zoom", exact: true })
+      page.getByRole("button", { name: /^Reset zoom/ })
     ).toBeVisible()
     await expect(
       page.getByRole("button", { name: "Transform object", exact: true })

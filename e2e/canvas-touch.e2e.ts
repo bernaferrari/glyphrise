@@ -154,7 +154,7 @@ test("pinching the phone canvas zooms the view without rotating or editing artwo
   await page
     .getByRole("button", { name: "Reset artwork transforms", exact: true })
     .click()
-  await page.getByRole("button", { name: "Reset zoom", exact: true }).click()
+  await expect(page.getByRole("button", { name: /^Reset zoom/ })).toBeHidden()
   await expect.poll(coloredPixels).toBeGreaterThan(before * 0.95)
   await expect.poll(coloredPixels).toBeLessThan(before * 1.05)
   // OS cancellation releases both pointers so a fresh pinch still works.

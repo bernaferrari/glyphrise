@@ -261,6 +261,7 @@ export function useAppLayoutController(): AppLayoutViewProps {
       hasNextKeyMoment: timeline.nextKeyMoment !== undefined,
       zenMode: viewport.zenMode,
       animatedSeekEnabled: playback.animatedSeekEnabled,
+      canResetArtwork: rest.motion.canResetArtwork,
       onResetZoom: () => motionNow().resetZoom(),
       onResetArtwork: () => motionNow().resetArtwork(),
       onViewInertiaChange: viewport.setViewInertiaEnabled,
