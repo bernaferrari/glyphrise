@@ -342,14 +342,10 @@ for (const width of [320, 390]) {
       }
       await page.getByRole("button", { name: "Canvas", exact: true }).click()
       await page.getByRole("button", { name: "Animate", exact: true }).click()
-      await expect(
-        page
-          .getByRole("dialog")
-          .locator('[data-slot="motion-preview-face"] svg')
-      ).toHaveCount(3)
-      await expect(
-        page.getByRole("button", { name: /^Apply Spin/ })
-      ).toBeEnabled()
+      await expect(page.getByRole("dialog").locator("canvas")).toBeVisible()
+      const apply = page.getByRole("button", { name: /^Apply Spin/ })
+      await expect(apply).toBeEnabled()
+      await expect(apply).toBeInViewport({ ratio: 1 })
       await page.keyboard.press("Escape")
       await expect(page.getByRole("dialog")).toHaveCount(0)
       expect(

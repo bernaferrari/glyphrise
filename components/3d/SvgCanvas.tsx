@@ -27,6 +27,7 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
     const [exportFrameProps, setExportFrameProps] =
       useState<SvgCanvasProps | null>(null)
     const props = exportFrameProps ?? incomingProps
+    const instructionsId = React.useId()
     const exportCaptureRef = useRef<{
       onFrame: () => void
       onCancel: () => void
@@ -258,10 +259,10 @@ export const SvgCanvas = forwardRef<SvgCanvasRef, SvgCanvasProps>(
         ref={scene.containerRef}
         role="region"
         aria-label="3D preview"
-        aria-describedby="glyphrise-preview-instructions"
+        aria-describedby={instructionsId}
         className="relative h-full min-h-0 w-full overflow-hidden bg-preview-background"
       >
-        <span id="glyphrise-preview-instructions" className="sr-only">
+        <span id={instructionsId} className="sr-only">
           Drag to rotate the artwork. Dragging pauses playback and edits
           Rotation on the current frame. Pinch or scroll to zoom.
         </span>

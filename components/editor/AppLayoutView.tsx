@@ -465,7 +465,7 @@ export function AppLayoutView({
 
       {(animateOpen || animateMounted) && (
         <LazyAnimateDialog
-          svgContent={inspectorProps.transformProps.shapeNavigation?.svgContent}
+          document={viewportProps.canvasSource.document}
           {...animationProps}
           open={animateOpen}
           onOpenChange={setAnimateOpen}

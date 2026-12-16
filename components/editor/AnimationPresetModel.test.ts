@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { createAnimationPreset } from "./AnimationPresetModel"
+import { createDefaultEditorSnapshot } from "./EditorProjectModel"
+import {
+  animationPresetPatch,
+  createAnimationPreset,
+} from "./AnimationPresetModel"
 import { createInitialTimelineTracks } from "./PropertyRegistry"
 import { withStarterAnimation } from "./timeline/StarterTrackModel"
 
@@ -15,6 +19,22 @@ const base = {
 }
 
 describe("motion presets", () => {
+  it("previews a pulse and retimes existing rotation without editing the source", () => {
+    const document = createDefaultEditorSnapshot()
+    const before = structuredClone(document)
+    const patch = animationPresetPatch(document, "pulse", 2, 1)
+    expect(patch.duration).toBe(2)
+    expect(patch.rotationAxisKeyframes?.map((frame) => frame.time)).toEqual([
+      0, 2,
+    ])
+    expect(
+      patch.tracks
+        ?.find((track) => track.id === "scale")
+        ?.keyframes.map((frame) => frame.time)
+    ).toEqual([0, 1, 2])
+    expect(document).toEqual(before)
+  })
+
   it("spins from the existing orientation without altering the scale track", () => {
     const result = createAnimationPreset({ ...base, id: "spin" })
     expect(result.rotationKeyframes?.map((k) => [k.time, k.value])).toEqual([

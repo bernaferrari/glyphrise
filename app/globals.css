@@ -37,6 +37,7 @@
   --spacing-shape-picker-height: min(78vh, 620px);
   --spacing-code: 52vh;
   --spacing-export-width: min(860px, calc(100vw - 2rem));
+  --spacing-motion-preview: clamp(10rem, 34dvh, 17rem);
   --spacing-dialog-height: calc(100dvh - 32px);
   --spacing-finish-picker-height: min(600px, var(--available-height));
   --spacing-files-dialog: min(720px, calc(100dvh - 32px));
@@ -353,6 +354,15 @@
   scrollbar-color: color-mix(in oklch, var(--muted-foreground) 42%, transparent)
     transparent;
   scrollbar-width: thin;
+}
+
+[data-slot="motion-scrubber"] {
+  background: linear-gradient(
+      to right,
+      white var(--preview-progress),
+      rgb(255 255 255 / 25%) var(--preview-progress)
+    )
+    center / 100% 3px no-repeat;
 }
 
 @keyframes motion-preview-spin {

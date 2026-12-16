@@ -10,7 +10,6 @@ import {
 } from "./EditorModel"
 import { KEYFRAME_TIME_EPSILON } from "./EditorKeyframeModel"
 import { PRESET_ICONS } from "./IconLibrary"
-import { mapDocumentKeyframes } from "./KeyframeChannelModel"
 import type { PlaybackClock } from "./PlaybackClock"
 import {
   createTimelineKeyMoments,
@@ -29,8 +28,7 @@ import { createTimelinePropertyRows } from "./TimelinePropertyRowsModel"
 import { closeTimelineLoops, openLoopIds } from "./TimelineLoopModel"
 import {
   clampTimelineDuration,
-  scaleKeyframeTimes,
-  scaleShapeStopTimes,
+  resizeTimeline,
   scaleTimelineTime,
 } from "./TimelineDurationModel"
 import type { EasingType, ShapeStop, TimelineTrack } from "./TimelineModel"
@@ -124,13 +122,7 @@ export function useTimelineDockController({
     const nextDuration = clampTimelineDuration(value)
     if (Math.abs(nextDuration - duration) < 0.001) return
     const ratio = nextDuration / duration
-    edit((current) => ({
-      duration: nextDuration,
-      shapes: scaleShapeStopTimes(current.shapes, ratio, nextDuration),
-      ...mapDocumentKeyframes(current, (keyframes) =>
-        scaleKeyframeTimes(keyframes, ratio, nextDuration)
-      ),
-    }))
+    edit((current) => resizeTimeline(current, nextDuration))
     playback.cancelAnimatedSeek()
     playback.stopPlayback()
     playback.setCurrentTime(

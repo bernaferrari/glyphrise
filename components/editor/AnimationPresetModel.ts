@@ -1,5 +1,8 @@
+import { scalarTimelineTracks } from "./PropertyRegistry"
+import { clampTimelineDuration, resizeTimeline } from "./TimelineDurationModel"
 import {
   createEditorId,
+  type EditorSnapshot,
   type Vector3Keyframe,
   type LightPosition,
 } from "./EditorModel"
@@ -109,5 +112,34 @@ export function createAnimationPreset({
       value: { ...value },
       easing: id === "spin" ? "linear" : "ease-in-out",
     })),
+  }
+}
+
+/** Preview and apply the same change, including retiming the other tracks. */
+export function animationPresetPatch(
+  current: EditorSnapshot,
+  id: AnimationPresetId,
+  seconds: number,
+  intensity: number
+): Partial<EditorSnapshot> {
+  const duration = clampTimelineDuration(seconds)
+  const resized = resizeTimeline(current, duration)
+  const tracks = resized.tracks ?? current.tracks
+  const { scaleTrack } = scalarTimelineTracks(tracks)
+  const { rotationKeyframes, scaleTrack: scale } = createAnimationPreset({
+    id,
+    duration,
+    intensity,
+    rotation: current.rotationAxisKeyframes[0]?.value ?? current.rotationOffset,
+    scale: scaleTrack.keyframes[0]?.value ?? current.objectScale,
+    scaleTrack,
+  })
+  return {
+    ...resized,
+    activeRecipeId: null,
+    ...(rotationKeyframes && { rotationAxisKeyframes: rotationKeyframes }),
+    ...(scale && {
+      tracks: tracks.map((track) => (track.id === "scale" ? scale : track)),
+    }),
   }
 }

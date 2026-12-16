@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useRef } from "react"
 import { useLatestRef, useStableHandlers } from "@/lib/use-latest-ref"
 import type { SvgCanvasProps } from "../3d/SvgTypes"
-import { createAnimationPreset } from "./AnimationPresetModel"
+import { animationPresetPatch } from "./AnimationPresetModel"
 import type { AppLayoutViewProps } from "./AppLayoutView"
 import { createEditorAtTime } from "./EditorAtTime"
 import { buildEditorInspectorProps } from "./EditorInspectorProps"
@@ -11,9 +11,7 @@ import { STATIC_STUDIO_LIGHTING } from "./LightEditActions"
 import { createDocumentFrameEvaluator } from "./EditorFrameModel"
 import { countDocumentKeyframes } from "./KeyframeChannelModel"
 import { MOTION_RECIPES, type MotionRecipe } from "./MotionRecipes"
-import { scalarTimelineTracks } from "./PropertyRegistry"
 import { ALL_LAYERS_ID } from "./SvgLayerModel"
-import { clampTimelineDuration } from "./TimelineDurationModel"
 import { TIMELINE_FRAME_RATE } from "./timeline/TimelineGeometry"
 import type { CanvasSource, CanvasStudioProps } from "./ViewportStage"
 import { useCreationJourney } from "./useCreationJourney"
@@ -305,30 +303,7 @@ export function useAppLayoutController(): AppLayoutViewProps {
     (id, seconds, intensity) => {
       stopPlayback()
       cancelAnimatedSeek()
-      const presetDuration = clampTimelineDuration(seconds)
-      timeline.timelineProps.onDurationChange(presetDuration)
-      const current = store.get()
-      const { scaleTrack } = scalarTimelineTracks(current.tracks)
-      const result = createAnimationPreset({
-        id,
-        duration: presetDuration,
-        intensity,
-        rotation:
-          current.rotationAxisKeyframes[0]?.value ?? current.rotationOffset,
-        scale: scaleTrack.keyframes[0]?.value ?? current.objectScale,
-        scaleTrack,
-      })
-      store.patch({
-        activeRecipeId: null,
-        ...(result.rotationKeyframes && {
-          rotationAxisKeyframes: result.rotationKeyframes,
-        }),
-        ...(result.scaleTrack && {
-          tracks: current.tracks.map((track) =>
-            track.id === "scale" ? result.scaleTrack! : track
-          ),
-        }),
-      })
+      store.patch(animationPresetPatch(store.get(), id, seconds, intensity))
       setCurrentTime(0)
       transform.setPreviewRotationOffset(null)
     }

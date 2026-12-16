@@ -1,4 +1,6 @@
+import { mapDocumentKeyframes } from "./KeyframeChannelModel"
 import {
+  type EditorSnapshot,
   MAX_TIMELINE_DURATION,
   MIN_TIMELINE_DURATION,
   clampNumber,
@@ -61,3 +63,18 @@ export const scaleTimelineTrackTimes = (
     ...track,
     keyframes: scaleKeyframeTimes(track.keyframes, ratio, duration),
   }))
+
+export function resizeTimeline(
+  current: EditorSnapshot,
+  duration: number
+): Partial<EditorSnapshot> {
+  if (current.duration === duration) return {}
+  const ratio = duration / current.duration
+  return {
+    duration,
+    shapes: scaleShapeStopTimes(current.shapes, ratio, duration),
+    ...mapDocumentKeyframes(current, (keyframes) =>
+      scaleKeyframeTimes(keyframes, ratio, duration)
+    ),
+  }
+}

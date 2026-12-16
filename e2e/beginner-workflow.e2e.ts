@@ -191,6 +191,23 @@ test("canvas rotation is saved, exported, and undone as a single edit", async ({
   expect(await backup(page)).toEqual(before)
 })
 
+test("closing the animation preview discards motion and timing changes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 })
+  const before = await backup(page)
+  await page.getByRole("button", { name: "Animate", exact: true }).click()
+  await page.getByRole("button", { name: "Tilt", exact: true }).click()
+  await page.getByRole("button", { name: "Strong", exact: true }).click()
+  await page.getByLabel("Motion duration").fill("1.5")
+  await expect(
+    page.getByRole("slider", { name: "Preview time" })
+  ).toHaveAttribute("max", "1.5")
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  expect(await backup(page)).toEqual(before)
+})
+
 test("phone workflow reaches animated motion preview and export", async ({
   page,
 }) => {
@@ -198,12 +215,16 @@ test("phone workflow reaches animated motion preview and export", async ({
   // Phones reach presets from the button on the preview.
   await page.getByRole("button", { name: "Animate", exact: true }).click()
   await expect(page.getByRole("dialog")).toBeVisible()
-  expect(
-    await page
-      .locator('[data-slot="motion-preview"]')
-      .first()
-      .evaluate((element) => getComputedStyle(element).animationName)
-  ).toBe("motion-preview-spin")
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.locator("canvas")).toBeVisible()
+  const time = dialog.getByRole("slider", { name: "Preview time" })
+  await expect
+    .poll(async () => Number(await time.inputValue()))
+    .toBeGreaterThan(0)
+  await dialog.getByRole("button", { name: "Pause preview" }).click()
+  await time.press("Home")
+  await expect(time).toHaveValue("0")
+  await dialog.getByRole("button", { name: "Play preview" }).click()
   await page.getByRole("button", { name: "Pulse", exact: true }).click()
   await page.getByRole("button", { name: /^Apply Pulse/ }).click()
   await page.getByRole("button", { name: "Play", exact: true }).click()
